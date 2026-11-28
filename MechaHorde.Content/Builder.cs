@@ -63,6 +63,10 @@ public class Builder : ContentBuilder
         // plain OpenAssetImporter leaves them as generic MaterialContent, which the game can't
         // load at runtime ("Could not find ContentTypeReader ... MaterialContent").
         foreach (var model in new[] { "scrap_gear", "scrap_propeller",
+            "scrap_battery", "scrap_energy_cell", "scrap_stabilizer", "scrap_plug", "scrap_ram",
+            "scrap_board_a", "scrap_board_b", "scrap_board_c", "scrap_board_d", "scrap_connector",
+            "scrap_riser", "scrap_header", "scrap_transistor", "scrap_fuse", "scrap_chip",
+            "scrap_chip_long", "scrap_pcie_card",
             "spark_block", "spark_hip", "spark_kick", "spark_bomb", "spark_nuke", "spark_orb" })
             content.Include($"Models/{model}.obj", new FbxImporter(), new ModelProcessor());
 

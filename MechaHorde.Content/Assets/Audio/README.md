@@ -23,6 +23,8 @@
 | `Sfx/Player/hurt.wav` | Sara taking damage (ready for when she has health) |
 | `Sfx/Waves/wave_gong.wav` | A wave starting |
 | `Sfx/Waves/warcry.wav` | Every fifth wave |
+| `Sfx/Weapons/rifle_shot_2.wav` | Also the gunshot when Campaign is chosen |
+| `Sfx/SuitUp/helmet_clang.wav` | The suit-up hammer hit, as Sara's helmet locks on |
 
 What plays each gameplay sound, and how loud, is set in `MechaHorde/Audio/GameAudio.cs`
 (`Listen`). Every gameplay sound is normalized to the same peak level, so the volumes there are

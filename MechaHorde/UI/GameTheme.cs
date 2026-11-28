@@ -20,8 +20,9 @@ public static class GameTheme
     /// <param name="audio">Plays the theme's sounds (on the UI bus)</param>
     public static UiTheme Create(ContentManager content, AudioManager audio) => new()
     {
-        TitleFont = content.Load<SpriteFont>("Fonts/aquire"),
-        TextFont = content.Load<SpriteFont>("Fonts/robotheroes"),
+        // Airstrike (Iconian Fonts): Expanded for titles, Regular for buttons and messages
+        TitleFont = content.Load<SpriteFont>("Fonts/airstrike_title"),
+        TextFont = content.Load<SpriteFont>("Fonts/airstrike_text"),
         PanelTexture = content.Load<Texture2D>("Textures/Menu/futureui1"),
 
         TitleColor = Color.Gold,

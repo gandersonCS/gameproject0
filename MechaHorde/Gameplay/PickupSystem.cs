@@ -21,6 +21,11 @@ namespace MechaHorde.Gameplay;
 /// orthographic projection that maps level pixels to the same place on screen as the
 /// SpriteBatch's level transform, so they sit in the level exactly like the sprites do.
 /// </para>
+/// <para>
+/// The glow is drawn as sprites, not 3D: before the models, a soft round halo texture is drawn
+/// behind each pickup with additive blending (so it brightens what's behind it, like light).
+/// Layering a few halos of different sizes and strengths gives a blurry bloom.
+/// </para>
 /// </remarks>
 public class PickupSystem
 {
@@ -36,7 +41,36 @@ public class PickupSystem
     private static readonly Vector3 RimLightColor = new(0.35f, 0.45f, 0.8f);
     private static readonly Vector3 AmbientColor = new(0.25f, 0.16f, 0.18f);
 
-    private static readonly Vector3 ScrapColor = new(0.72f, 0.7f, 0.68f);
+    /// <summary>The color of the untextured metal scrap (the gear and propeller)</summary>
+    private static readonly Vector3 MetalColor = new(0.72f, 0.7f, 0.68f);
+
+    /// <summary>
+    /// The scrap parts: each has a model (in Models/) and, if it's textured, a texture of the
+    /// same name (in Textures/Pickups/). Untextured parts are drawn as bare metal. A dropped
+    /// piece of scrap is one of these at random; they're all worth 1.
+    /// </summary>
+    private static readonly (string Name, bool Textured)[] ScrapStyles =
+    {
+        ("scrap_gear", false),
+        ("scrap_propeller", false),
+        ("scrap_battery", true),
+        ("scrap_energy_cell", true),
+        ("scrap_stabilizer", true),
+        ("scrap_plug", true),
+        ("scrap_ram", true),
+        ("scrap_board_a", true),
+        ("scrap_board_b", true),
+        ("scrap_board_c", true),
+        ("scrap_board_d", true),
+        ("scrap_connector", true),
+        ("scrap_riser", true),
+        ("scrap_header", true),
+        ("scrap_transistor", true),
+        ("scrap_fuse", true),
+        ("scrap_chip", true),
+        ("scrap_chip_long", true),
+        ("scrap_pcie_card", true),
+    };
 
     /// <summary>
     /// The sparks' looks: each is a glowing box from the Block Pack, with its model (in
@@ -56,11 +90,11 @@ public class PickupSystem
     private readonly List<Pickup> _pickups = new();
     private readonly GraphicsDevice _graphics;
 
-    private Model _gear;
-    private Model _propeller;
+    private Model[] _scrap;
+    private Texture2D[] _scrapTextures;
     private Model[] _sparks;
     private Texture2D[] _sparkTextures;
-    private Texture2D _glow;
+    private Texture2D _halo;
 
     /// <param name="graphics">The graphics device (for drawing the models)</param>
     /// <param name="wallet">Where collected Scraplight goes</param>
@@ -78,26 +112,29 @@ public class PickupSystem
 
     public void LoadContent(ContentManager content)
     {
-        _gear = content.Load<Model>("Models/scrap_gear");
-        _propeller = content.Load<Model>("Models/scrap_propeller");
+        _scrap = new Model[ScrapStyles.Length];
+        _scrapTextures = new Texture2D[ScrapStyles.Length];
+        for (int i = 0; i < ScrapStyles.Length; i++)
+        {
+            _scrap[i] = content.Load<Model>("Models/" + ScrapStyles[i].Name);
+            if (ScrapStyles[i].Textured)
+                _scrapTextures[i] = content.Load<Texture2D>("Textures/Pickups/" + ScrapStyles[i].Name);
+            SetUpLighting(_scrap[i], _scrapTextures[i], isSpark: false);
+        }
+
         _sparks = new Model[SparkStyles.Length];
         _sparkTextures = new Texture2D[SparkStyles.Length];
         for (int i = 0; i < SparkStyles.Length; i++)
         {
             _sparks[i] = content.Load<Model>("Models/" + SparkStyles[i].Name);
             _sparkTextures[i] = content.Load<Texture2D>("Textures/Pickups/" + SparkStyles[i].Name);
+            SetUpLighting(_sparks[i], _sparkTextures[i], isSpark: true);
         }
-        _glow = CreateGlow(_graphics);
 
-        // Every mesh part of these models uses a BasicEffect (the ModelProcessor's default);
-        // the lighting is the same for all of them, so it's set once here
-        foreach (var model in new[] { _gear, _propeller })
-            SetUpLighting(model, null);
-        for (int i = 0; i < _sparks.Length; i++)
-            SetUpLighting(_sparks[i], _sparkTextures[i]);
+        _halo = CreateHalo(_graphics);
     }
 
-    public void Unload() => _glow?.Dispose();
+    public void Unload() => _halo?.Dispose();
 
     /// <summary>
     /// A robot was shot: sometimes a piece of scrap flies off it
@@ -105,7 +142,7 @@ public class PickupSystem
     public void OnEnemyDamaged(Enemy enemy)
     {
         if (enemy.IsAlive && RandomHelper.NextFloat() < ScrapOnHitChance)
-            Drop(RandomScrap(), enemy, 1);
+            Drop(PickupKind.Scrap, enemy, 1, RandomHelper.Next(ScrapStyles.Length));
     }
 
     /// <summary>
@@ -126,7 +163,7 @@ public class PickupSystem
         int scrap = RandomHelper.Next(min, max + 1);
 
         for (int i = 0; i < scrap; i++)
-            Drop(RandomScrap(), enemy, scrap);
+            Drop(PickupKind.Scrap, enemy, scrap, RandomHelper.Next(ScrapStyles.Length));
         if (RandomHelper.NextFloat() < sparkChance)
             Drop(PickupKind.Spark, enemy, 1, RandomHelper.Next(SparkStyles.Length));
     }
@@ -153,11 +190,14 @@ public class PickupSystem
     public void Clear() => _pickups.Clear();
 
     /// <summary>
-    /// Draws the soft halos behind the pickups (call inside an additive SpriteBatch with the
-    /// level's transform, before the models): a faint white "pick me up" glow behind scrap,
-    /// and an arc-reactor glow behind sparks, in layers: a wide colored haze, a strong colored
-    /// ring, and a near-white hot core, all beating like a heart.
+    /// Draws the soft round halos behind the pickups (call inside an additive SpriteBatch with
+    /// the level's transform, before the models).
     /// </summary>
+    /// <remarks>
+    /// Scrap gets a white "pick me up" glow: a wide faint haze with a brighter blur around the
+    /// part, shimmering slowly. Sparks get an arc-reactor glow in their own color: a wide haze,
+    /// a strong colored bloom, and a near-white hot core, all beating like a heart.
+    /// </remarks>
     public void DrawGlow(SpriteBatch spriteBatch)
     {
         foreach (var pickup in _pickups)
@@ -170,40 +210,22 @@ public class PickupSystem
             {
                 var color = SparkStyles[pickup.Style].Glow;
                 float beat = Heartbeat(pickup.Age);
-                Glow(spriteBatch, center, pickup.Size * 9f, color, 0.35f + 0.15f * beat);
-                Glow(spriteBatch, center, pickup.Size * 4f, color, 0.8f + 0.2f * beat);
-                Glow(spriteBatch, center, pickup.Size * 2f, Vector3.Lerp(color, Vector3.One, 0.65f), 0.8f + 0.2f * beat);
+                Halo(spriteBatch, center, pickup.Size * 10f, color, 0.3f + 0.15f * beat);
+                Halo(spriteBatch, center, pickup.Size * 4.5f, color, 0.85f + 0.15f * beat);
+                Halo(spriteBatch, center, pickup.Size * 2.2f, Vector3.Lerp(color, Vector3.One, 0.7f), 0.8f + 0.2f * beat);
             }
             else
             {
-                float shimmer = 0.5f + 0.5f * MathF.Sin(pickup.Age * 5f + pickup.Position.X);
-                Glow(spriteBatch, center, pickup.Size * 2.8f, Vector3.One, 0.22f + 0.12f * shimmer);
+                float shimmer = Shimmer(pickup);
+                Halo(spriteBatch, center, pickup.Size * 5.5f, Vector3.One, 0.18f + 0.06f * shimmer);
+                Halo(spriteBatch, center, pickup.Size * 2.6f, Vector3.One, 0.38f + 0.12f * shimmer);
             }
         }
-    }
-
-    private void Glow(SpriteBatch spriteBatch, Vector2 center, float size, Vector3 color, float strength) =>
-        spriteBatch.Draw(_glow, center, null, new Color(color) * strength, 0f,
-            new Vector2(_glow.Width / 2f, _glow.Height / 2f), size / _glow.Width, SpriteEffects.None, 0f);
-
-    /// <summary>
-    /// A heartbeat: two quick pulses, then a rest (0 to 1), for the sparks
-    /// </summary>
-    private static float Heartbeat(float time)
-    {
-        float t = time * 1.2f % 1f;
-        float beat = MathF.Exp(-MathF.Pow((t - 0.1f) / 0.05f, 2f)) + 0.6f * MathF.Exp(-MathF.Pow((t - 0.3f) / 0.05f, 2f));
-        return MathF.Min(1f, beat);
     }
 
     /// <summary>
     /// Draws the pickups' 3D models (call between SpriteBatches, not inside one)
     /// </summary>
-    /// <remarks>
-    /// Each model is drawn twice. First its glowing outline: the model scaled up a little,
-    /// unlit, in a flat color, added onto the screen (white for scrap, the spark's color for
-    /// sparks). Then the model itself, lit, over the top, so only the rim of the outline shows.
-    /// </remarks>
     /// <param name="levelScale">How many screen pixels a level pixel covers</param>
     /// <param name="levelOffset">Where level (0, 0) is on screen</param>
     public void DrawModels(float levelScale, Vector2 levelOffset)
@@ -222,57 +244,41 @@ public class PickupSystem
         float depth = 64f * levelScale;
         var projection = Matrix.CreateOrthographicOffCenter(0, viewport.Width, viewport.Height, 0, -depth, depth);
 
-        // The flips between the model's space and the screen's make the triangles' winding hard
-        // to reason about; the models are closed, so drawing both sides looks the same
-        _graphics.RasterizerState = RasterizerState.CullNone;
-        _graphics.SamplerStates[0] = SamplerState.LinearWrap;
-
-        // Pass 1: the outlines, added onto the screen, without depth (they're glow, not solid)
-        _graphics.BlendState = BlendState.Additive;
-        _graphics.DepthStencilState = DepthStencilState.None;
-        foreach (var pickup in _pickups)
-        {
-            if (!pickup.IsVisible)
-                continue;
-            bool isSpark = pickup.Kind == PickupKind.Spark;
-            var model = ModelFor(pickup);
-            if (isSpark)
-            {
-                var color = SparkStyles[pickup.Style].Glow;
-                float beat = Heartbeat(pickup.Age);
-                DrawFlat(model, World(pickup, 1.45f, levelToScreen), projection, color * (0.35f + 0.25f * beat));
-                DrawFlat(model, World(pickup, 1.2f, levelToScreen), projection, Vector3.Lerp(color, Vector3.One, 0.4f) * (0.7f + 0.3f * beat));
-            }
-            else
-            {
-                float shimmer = 0.5f + 0.5f * MathF.Sin(pickup.Age * 5f + pickup.Position.X);
-                DrawFlat(model, World(pickup, 1.3f, levelToScreen), projection, new Vector3(0.55f + 0.25f * shimmer));
-            }
-        }
-
-        // Pass 2: the models themselves, solid and lit
+        // SpriteBatch leaves its own states set; the models need depth testing. The flips between
+        // the model's space and the screen's make the triangles' winding hard to reason about;
+        // the models are closed, so drawing both sides with depth testing looks the same.
         _graphics.Clear(ClearOptions.DepthBuffer, Color.Transparent, 1f, 0);
         _graphics.BlendState = BlendState.Opaque;
         _graphics.DepthStencilState = DepthStencilState.Default;
+        _graphics.RasterizerState = RasterizerState.CullNone;
+        _graphics.SamplerStates[0] = SamplerState.LinearWrap;
+
         foreach (var pickup in _pickups)
         {
             if (!pickup.IsVisible)
                 continue;
-            var model = ModelFor(pickup);
-            bool isSpark = pickup.Kind == PickupKind.Spark;
+
+            Model model;
             Vector3 emissive;
-            if (isSpark)
+            if (pickup.Kind == PickupKind.Spark)
             {
+                model = _sparks[pickup.Style];
                 // Arc reactor: lit from inside, so it glows brightly whatever light falls on it
                 emissive = SparkStyles[pickup.Style].Glow * (0.7f + 0.3f * Heartbeat(pickup.Age));
             }
             else
             {
+                model = _scrap[pickup.Style];
                 // Polished scrap: a little light of its own, with a slow shimmer
-                float shimmer = 0.5f + 0.5f * MathF.Sin(pickup.Age * 5f + pickup.Position.X);
-                emissive = new Vector3(0.18f + 0.1f * shimmer);
+                emissive = new Vector3(0.16f + 0.1f * Shimmer(pickup));
             }
-            DrawLit(model, World(pickup, 1f, levelToScreen), projection, emissive, isSpark);
+
+            foreach (var mesh in model.Meshes)
+                foreach (var effect in mesh.Effects)
+                    if (effect is BasicEffect basic)
+                        basic.EmissiveColor = emissive;
+
+            model.Draw(World(pickup, levelToScreen), Matrix.Identity, projection);
         }
 
         // Put back what SpriteBatch expects to find (it sets these itself on Begin, but other
@@ -283,21 +289,14 @@ public class PickupSystem
         _graphics.SamplerStates[0] = SamplerState.LinearClamp;
     }
 
-    private Model ModelFor(Pickup pickup) => pickup.Kind switch
-    {
-        PickupKind.ScrapGear => _gear,
-        PickupKind.ScrapPropeller => _propeller,
-        _ => _sparks[pickup.Style]
-    };
-
     /// <summary>
-    /// Where a pickup's model is drawn, scaled by <paramref name="grow"/> (for the outlines)
+    /// Where a pickup's model is drawn on screen
     /// </summary>
-    private static Matrix World(Pickup pickup, float grow, Matrix levelToScreen)
+    private static Matrix World(Pickup pickup, Matrix levelToScreen)
     {
         // The model is 2 units across, so half its size scales it to Size level pixels.
         // Y is flipped: the level's Y points down, the model's up.
-        float half = pickup.Size / 2f * grow;
+        float half = pickup.Size / 2f;
         return pickup.Rotation
             * Matrix.CreateScale(half, -half, half)
             * Matrix.CreateTranslation(pickup.Position.X, pickup.Position.Y + pickup.Bob, 0f)
@@ -305,64 +304,43 @@ public class PickupSystem
     }
 
     /// <summary>
-    /// Draws a model unlit in one flat color (for the glowing outlines)
+    /// Draws one halo: the soft round glow texture, centred, tinted, <paramref name="size"/> level pixels across
     /// </summary>
-    private static void DrawFlat(Model model, Matrix world, Matrix projection, Vector3 color)
+    private void Halo(SpriteBatch spriteBatch, Vector2 center, float size, Vector3 color, float strength) =>
+        spriteBatch.Draw(_halo, center, null, new Color(color) * strength, 0f,
+            new Vector2(_halo.Width / 2f, _halo.Height / 2f), size / _halo.Width, SpriteEffects.None, 0f);
+
+    /// <summary>
+    /// A heartbeat: two quick pulses, then a rest (0 to 1), for the sparks
+    /// </summary>
+    private static float Heartbeat(float time)
     {
-        foreach (var mesh in model.Meshes)
-        {
-            foreach (var effect in mesh.Effects)
-            {
-                if (effect is BasicEffect basic)
-                {
-                    basic.LightingEnabled = false;
-                    basic.TextureEnabled = false;
-                    basic.DiffuseColor = color;
-                    basic.EmissiveColor = Vector3.Zero;
-                }
-            }
-        }
-        model.Draw(world, Matrix.Identity, projection);
+        float t = time * 1.2f % 1f;
+        float beat = MathF.Exp(-MathF.Pow((t - 0.1f) / 0.05f, 2f)) + 0.6f * MathF.Exp(-MathF.Pow((t - 0.3f) / 0.05f, 2f));
+        return MathF.Min(1f, beat);
     }
 
     /// <summary>
-    /// Draws a model lit (and textured, for a spark), with some light of its own
+    /// A slow shimmer (0 to 1) for scrap, out of step from piece to piece
     /// </summary>
-    private static void DrawLit(Model model, Matrix world, Matrix projection, Vector3 emissive, bool isSpark)
-    {
-        foreach (var mesh in model.Meshes)
-        {
-            foreach (var effect in mesh.Effects)
-            {
-                if (effect is BasicEffect basic)
-                {
-                    basic.LightingEnabled = true;
-                    basic.TextureEnabled = isSpark;
-                    basic.DiffuseColor = isSpark ? Vector3.One : ScrapColor;
-                    basic.EmissiveColor = emissive;
-                }
-            }
-        }
-        model.Draw(world, Matrix.Identity, projection);
-    }
+    private static float Shimmer(Pickup pickup) => 0.5f + 0.5f * MathF.Sin(pickup.Age * 4f + pickup.Position.X);
 
     /// <summary>
-    /// Lights every part of a model: bare metal for scrap (no texture), textured for a spark
+    /// Lights every part of a model. Textured models show their texture; untextured scrap is bare metal.
     /// </summary>
-    private void SetUpLighting(Model model, Texture2D sparkTexture)
+    private static void SetUpLighting(Model model, Texture2D texture, bool isSpark)
     {
         foreach (var mesh in model.Meshes)
             foreach (var effect in mesh.Effects)
                 if (effect is BasicEffect basic)
-                    SetUpLighting(basic, sparkTexture);
+                    SetUpLighting(basic, texture, isSpark);
     }
 
-    private void SetUpLighting(BasicEffect effect, Texture2D sparkTexture)
+    private static void SetUpLighting(BasicEffect effect, Texture2D texture, bool isSpark)
     {
-        bool isSpark = sparkTexture != null;
         effect.LightingEnabled = true;
         effect.PreferPerPixelLighting = true;
-        effect.AmbientLightColor = isSpark ? AmbientColor * 2.5f : AmbientColor;
+        effect.AmbientLightColor = isSpark ? AmbientColor * 2.5f : AmbientColor * 1.5f;
 
         effect.DirectionalLight0.Enabled = true;
         effect.DirectionalLight0.Direction = KeyLightDirection;
@@ -376,32 +354,19 @@ public class PickupSystem
 
         effect.DirectionalLight2.Enabled = false;
 
-        if (isSpark)
-        {
-            effect.TextureEnabled = true;
-            effect.Texture = sparkTexture;
-            effect.DiffuseColor = Vector3.One;
-            effect.SpecularColor = new Vector3(0.5f);
-            effect.SpecularPower = 24f;
-        }
-        else
-        {
-            // Bare metal: grey, with sharp bright highlights
-            effect.TextureEnabled = false;
-            effect.DiffuseColor = ScrapColor;
-            effect.SpecularColor = new Vector3(1f);
-            effect.SpecularPower = 24f;
-            effect.EmissiveColor = Vector3.Zero;
-        }
+        effect.TextureEnabled = texture != null;
+        effect.Texture = texture;
+        effect.DiffuseColor = texture != null ? Vector3.One : MetalColor;
+        // Sharp, bright highlights, so the parts glint as they spin
+        effect.SpecularColor = new Vector3(isSpark ? 0.5f : 0.9f);
+        effect.SpecularPower = 24f;
+        effect.EmissiveColor = Vector3.Zero;
     }
-
-    private static PickupKind RandomScrap() =>
-        RandomHelper.Next(2) == 0 ? PickupKind.ScrapGear : PickupKind.ScrapPropeller;
 
     /// <summary>
     /// Throws a pickup out of an enemy: upwards and to a side, more spread out the more are dropped
     /// </summary>
-    private void Drop(PickupKind kind, Enemy enemy, int count, int style = 0)
+    private void Drop(PickupKind kind, Enemy enemy, int count, int style)
     {
         var bounds = enemy.Bounds;
         var from = new Vector2(bounds.X + bounds.Width / 2f, bounds.Y + bounds.Height / 2f);
@@ -411,11 +376,13 @@ public class PickupSystem
     }
 
     /// <summary>
-    /// A soft round glow, white in the middle fading out to the edges (tinted when drawn)
+    /// A soft round halo: white, brightest in the middle and fading smoothly to nothing at the
+    /// edge with a Gaussian (bell curve) falloff, like a blurred dot of light. It's tinted and
+    /// sized when drawn.
     /// </summary>
-    private static Texture2D CreateGlow(GraphicsDevice graphics)
+    private static Texture2D CreateHalo(GraphicsDevice graphics)
     {
-        const int size = 64;
+        const int size = 128;
         var data = new Color[size * size];
         for (int y = 0; y < size; y++)
         {
@@ -423,8 +390,11 @@ public class PickupSystem
             {
                 float dx = (x + 0.5f) / size * 2f - 1f;
                 float dy = (y + 0.5f) / size * 2f - 1f;
-                float d = MathF.Min(1f, MathF.Sqrt(dx * dx + dy * dy));
-                float a = MathF.Pow(1f - d, 2f);
+                float d2 = dx * dx + dy * dy;
+                // Gaussian falloff, nudged down so it reaches exactly 0 at the edge (no visible rim)
+                float edge = MathF.Exp(-4f);
+                float a = MathF.Max(0f, (MathF.Exp(-4f * d2) - edge) / (1f - edge));
+                // Premultiplied white (what SpriteBatch expects)
                 data[y * size + x] = Color.White * a;
             }
         }

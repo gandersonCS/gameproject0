@@ -76,10 +76,8 @@ public class Scraplight
 /// </summary>
 public enum PickupKind
 {
-    /// <summary>A broken gear (scrap)</summary>
-    ScrapGear,
-    /// <summary>A broken propeller (scrap)</summary>
-    ScrapPropeller,
+    /// <summary>A broken part (scrap): a gear, a circuit board, a battery... worth 1 scrap</summary>
+    Scrap,
     /// <summary>A glowing upgrade block (a spark)</summary>
     Spark,
 }

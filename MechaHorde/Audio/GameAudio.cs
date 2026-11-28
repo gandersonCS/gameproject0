@@ -51,6 +51,8 @@ public sealed class GameAudio
     private readonly SoundCue _enemyLaser;
     private readonly SoundCue _enemyBurst;
     private readonly SoundCue _playerHurt;
+    private readonly SoundCue _suitUpShot;
+    private readonly SoundCue _helmetClang;
 
     /// <param name="audio">The audio manager</param>
     /// <param name="content">Loads the sounds; they stay loaded while the game runs</param>
@@ -108,6 +110,8 @@ public sealed class GameAudio
         _rifleHeavy = new SoundCue(audio.Effects, Sfx("Weapons/rifle_shot_2")) { Volume = 0.7f, PitchVariation = 0.04f, MaxInstances = 3 };
         _enemyLaser = new SoundCue(audio.Effects, Sfx("Weapons/laser_rifle")) { Volume = 0.35f, PitchVariation = 0.1f, MaxInstances = 3 };
         _enemyBurst = new SoundCue(audio.Effects, Sfx("Weapons/burst_fire")) { Volume = 0.4f, PitchVariation = 0.08f, MaxInstances = 3 };
+        _suitUpShot = new SoundCue(audio.Ui, Sfx("Weapons/rifle_shot_2")) { MaxInstances = 1 };
+        _helmetClang = new SoundCue(audio.Ui, Sfx("SuitUp/helmet_clang")) { MaxInstances = 1 };
         _playerHurt = new SoundCue(audio.Effects, Sfx("Player/hurt")) { Volume = 0.7f, PitchVariation = 0.05f, MaxInstances = 1, Cooldown = TimeSpan.FromMilliseconds(150) };
         _pickupScrap = new SoundCue(audio.Effects, Sfx("Player/pickup"))
             { Volume = 0.4f, PitchVariation = 0.08f, MaxInstances = 3, Cooldown = TimeSpan.FromMilliseconds(45) };
@@ -210,6 +214,21 @@ public sealed class GameAudio
 
     /// <summary>The player taking damage</summary>
     public void PlayPlayerHurt() => _playerHurt.Play();
+
+    /// <summary>
+    /// The gunshot when the campaign is chosen, starting the suit-up
+    /// </summary>
+    public void PlaySuitUpShot() => _suitUpShot.Play(pitch: -0.1f);
+
+    /// <summary>
+    /// The heavy, echoing hammer hit as Sara's helmet locks on
+    /// </summary>
+    public void PlayHelmetClang() => _helmetClang.Play();
+
+    /// <summary>
+    /// Fades the music out (e.g. so the suit-up clang lands in silence)
+    /// </summary>
+    public void FadeOutMusic(double seconds) => Audio.MusicPlayer.Stop(TimeSpan.FromSeconds(seconds));
 
     /// <summary>
     /// The audio manager

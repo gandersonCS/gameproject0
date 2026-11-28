@@ -43,8 +43,8 @@ public class Pickup
     public PickupKind Kind { get; }
 
     /// <summary>
-    /// Which model a spark uses (an index into the <see cref="PickupSystem"/>'s spark styles).
-    /// Every style is worth the same; they're just different looking robot hearts.
+    /// Which model it uses (an index into the <see cref="PickupSystem"/>'s scrap or spark
+    /// styles). Every style of a kind is worth the same; they just look different.
     /// </summary>
     public int Style { get; }
 
@@ -99,7 +99,7 @@ public class Pickup
     /// <param name="kind">What it is</param>
     /// <param name="position">Where it drops from (level pixels)</param>
     /// <param name="velocity">How fast it flies out (level pixels per second)</param>
-    /// <param name="style">Which model a spark uses</param>
+    /// <param name="style">Which model it uses</param>
     public Pickup(PickupKind kind, Vector2 position, Vector2 velocity, int style = 0)
     {
         Kind = kind;
