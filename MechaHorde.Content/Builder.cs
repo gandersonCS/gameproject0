@@ -55,6 +55,12 @@ public class Builder : ContentBuilder
         content.Include<WildcardRule>("Fonts/*.spritefont");
         content.Include<WildcardRule>("Textures/*.png");
 
+        // 3D models (the Scraplight pickups), imported with Assimp and built as Models. Each is
+        // centred on its origin with its largest side 2 units long; their textures are loaded
+        // separately (from Textures/Pickups/) and set on the models' effects in code.
+        foreach (var model in new[] { "scrap_gear", "scrap_propeller", "spark_block" })
+            content.Include($"Models/{model}.obj", new OpenAssetImporter(), new ModelProcessor());
+
         // Both sound effects and music are built as SoundEffects (.wav files import that way by
         // default), so music tracks can be cross-faded by the CIS580.Audio music player.
         content.Include<WildcardRule>("Audio/Sfx/*.wav");

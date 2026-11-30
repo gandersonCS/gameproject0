@@ -28,8 +28,20 @@ Content assets live in `MechaHorde.Content/Assets/`.
 - `Textures/Sprites/Enemies/SecuriBot.png` - the Securi-Bot frames (securityrobot.png) packed into
   one sheet. TODO: author, link and license
 - `Textures/Effects/drop.png` - rain drop particle
+- `Textures/Pickups/spark_block.png` - the spark's texture: the "punch" block's ambient occlusion
+  (`punch_a.png`) on dark metal, with its glow (`punch_emit.png`) added on top, from the Block Pack
+  (see Models below), released under CC0 (public domain)
 - `Textures/gradient.png` - procedurally generated for the CIS580 game architecture, released under
   the public domain
+
+## Models
+
+- `Models/scrap_gear.obj`, `Models/scrap_propeller.obj` - "BrokenGear" and "BrokenPropellor", made in
+  Art of Illusion 2.8.1 (2011). Centred, scaled so their largest side is 2 units, and triangulated
+  (with flat normals added to the gear) for the game. TODO: author, link and license
+- `Models/spark_block.obj` - `block-punch.fbx` from the Block Pack (block pack + shaders),
+  released under CC0 (public domain). Converted to OBJ, centred, and scaled so its largest side is
+  2 units. TODO: add the pack's page link
 
 ## Fonts
 

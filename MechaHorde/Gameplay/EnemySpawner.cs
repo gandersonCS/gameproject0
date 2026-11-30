@@ -86,6 +86,12 @@ public class EnemySpawner
     /// </summary>
     public event Action<Enemy> EnemyDestroyed;
 
+    /// <summary>
+    /// Raised when one of the player's bullets hits an enemy (after the damage is done, so
+    /// <see cref="Enemy.IsAlive"/> is false if the hit destroyed it)
+    /// </summary>
+    public event Action<Enemy> EnemyDamaged;
+
     private float SpawnInterval => Math.Max(0.35f, 1.5f - 0.1f * (Wave - 1));
     private int MaxAlive => Math.Min(20, 5 + Wave);
 
@@ -222,6 +228,7 @@ public class EnemySpawner
                 {
                     enemy.Hit(1);
                     bullet.IsActive = false;
+                    EnemyDamaged?.Invoke(enemy);
                     break;
                 }
             }
