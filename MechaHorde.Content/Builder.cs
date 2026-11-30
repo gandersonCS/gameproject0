@@ -58,8 +58,22 @@ public class Builder : ContentBuilder
         // 3D models (the Scraplight pickups), imported with Assimp and built as Models. Each is
         // centred on its origin with its largest side 2 units long; their textures are loaded
         // separately (from Textures/Pickups/) and set on the models' effects in code.
+<<<<<<< HEAD
         foreach (var model in new[] { "scrap_gear", "scrap_propeller", "spark_block" })
             content.Include($"Models/{model}.obj", new OpenAssetImporter(), new ModelProcessor());
+=======
+        // FbxImporter (despite the name) reads .obj files too, through the same Assimp importer,
+        // but in its XNA-compatible mode, which turns materials into BasicMaterialContent. The
+        // plain OpenAssetImporter leaves them as generic MaterialContent, which the game can't
+        // load at runtime ("Could not find ContentTypeReader ... MaterialContent").
+        foreach (var model in new[] { "scrap_gear", "scrap_propeller",
+            "scrap_battery", "scrap_energy_cell", "scrap_stabilizer", "scrap_plug", "scrap_ram",
+            "scrap_board_a", "scrap_board_b", "scrap_board_c", "scrap_board_d", "scrap_connector",
+            "scrap_riser", "scrap_header", "scrap_transistor", "scrap_fuse", "scrap_chip",
+            "scrap_chip_long", "scrap_pcie_card",
+            "spark_block", "spark_hip", "spark_kick", "spark_bomb", "spark_nuke", "spark_orb" })
+            content.Include($"Models/{model}.obj", new FbxImporter(), new ModelProcessor());
+>>>>>>> 4bdc8b6475b0298d6b41450a1688b39ee4a4ce74
 
         // Both sound effects and music are built as SoundEffects (.wav files import that way by
         // default), so music tracks can be cross-faded by the CIS580.Audio music player.

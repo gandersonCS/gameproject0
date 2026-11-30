@@ -61,6 +61,16 @@ public abstract class MechaMenuLayer : MenuLayer
     /// </summary>
     protected Color TitleColor { get; set; } = Color.Gold;
 
+    /// <summary>
+    /// If set, drawn in place of the title text (e.g. the main menu's logo)
+    /// </summary>
+    protected Texture2D TitleImage { get; set; }
+
+    /// <summary>
+    /// How big <see cref="TitleImage"/> is drawn
+    /// </summary>
+    protected float TitleImageScale { get; set; } = 0.6f;
+
     protected override void Load()
     {
         base.Load();
@@ -127,7 +137,11 @@ public abstract class MechaMenuLayer : MenuLayer
         SpriteBatch.Begin(transformMatrix: UiTransform);
 
         // The title, in the top left
-        SpriteBatch.DrawString(Theme.TitleFont, Title, new Vector2(LeftMargin + slide, TitleY), TitleColor * alpha);
+        if (TitleImage != null)
+            SpriteBatch.Draw(TitleImage, new Vector2(LeftMargin + slide, TitleY + 20), null, Color.White * alpha, 0f,
+                Vector2.Zero, TitleImageScale, SpriteEffects.None, 0f);
+        else
+            SpriteBatch.DrawString(Theme.TitleFont, Title, new Vector2(LeftMargin + slide, TitleY), TitleColor * alpha);
 
         int visible = VisibleCount();
         ScrollToSelection(visible);

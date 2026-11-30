@@ -110,6 +110,7 @@ public class Battlefield
 
     private float gameTimer = 0f;
     private bool _cameraPlaced;
+    private float _halfViewWidth = 160f;
 
     public Battlefield(Game game)
     {
@@ -132,6 +133,29 @@ public class Battlefield
     public float GameTimer => gameTimer;
 
     /// <summary>
+<<<<<<< HEAD
+=======
+    /// Raised when the player's gun fires
+    /// </summary>
+    public event Action PlayerShot;
+
+    /// <summary>
+    /// How a sound coming from <paramref name="x"/> (in level pixels) should be heard: panned
+    /// toward its side of the screen, and quieter the further off the screen it is.
+    /// </summary>
+    /// <returns>The volume (0 to 1) and pan (-1 left to 1 right) to play it with</returns>
+    public (float Volume, float Pan) Hear(float x)
+    {
+        // -1 at the left edge of the screen, 1 at the right, beyond that off the screen
+        float side = (x - _camera.Position.X) / _halfViewWidth;
+        float pan = 0.6f * Math.Clamp(side, -1f, 1f);    // Gently: hard left or right sounds odd on headphones
+        float offScreen = Math.Max(0f, Math.Abs(side) - 1f);
+        float volume = Math.Clamp(1f - offScreen * 1.5f, 0.25f, 1f);
+        return (volume, pan);
+    }
+
+    /// <summary>
+>>>>>>> 4bdc8b6475b0298d6b41450a1688b39ee4a4ce74
     /// The player's Scraplight (scrap and sparks), collected from destroyed robots
     /// </summary>
     public Scraplight Scraplight { get; } = new();
@@ -212,11 +236,15 @@ public class Battlefield
 
         // 2. Fire from Sara's gun, towards the mouse
         if (_playerGun.Update(gameTime, _player.MuzzlePosition, _player.AimDirection))
+        {
             _player.NotifyShot();
+            PlayerShot?.Invoke();
+        }
 
         // 3. The camera eases towards the player, looking ahead in the direction they run,
         // and never scrolls past the level's edges
         float halfViewWidth = viewport.Width / 2f / view.Scale;
+        _halfViewWidth = halfViewWidth;
         float minCameraX = halfViewWidth;
         float maxCameraX = Math.Max(minCameraX, LevelWidth - halfViewWidth);
 

@@ -21,11 +21,13 @@ namespace MechaHorde.Gameplay;
 /// button is released early, and stronger gravity on the way down so they feel snappy.
 /// </para>
 /// <para>
-/// Sprites ("Space Sara" by Emcee Flesher, CC-BY 3.0) are 48x48 cells in two sheets:
+/// Sprites ("Space Sara" by Emcee Flesher, CC-BY 3.0), with her helmet on (she suits up when the
+/// campaign starts), are 48x48 cells in two sheets:
 /// <list type="bullet">
-/// <item>SaraMain - one animation per row (idle, run, jumps, falls, landing, ...)</item>
-/// <item>SaraShooting - one pose per column (0 stand, 1 crouch, 2-11 run, 12 wall cling,
-/// 13-16 fall), and two rows per aim angle (without / with muzzle flash), from straight down
+/// <item>SaraHelmetMain - one animation per row (idle, run, jumps, fall, landing, ...). Unlike
+/// the no-helmet sheet it has no run start/stop rows and a single falling frame (row 10).</item>
+/// <item>SaraHelmetShooting - one pose per column (0 stand, 1 crouch, 2-11 run, 12 wall cling,
+/// 13 fall), and two rows per aim angle (without / with muzzle flash), from straight down
 /// (rows 0-1) to straight up (rows 16-17)</item>
 /// </list>
 /// Sara faces right in both sheets; she is flipped to face left.
@@ -84,7 +86,7 @@ public class Player
 
     // SaraMain rows
     private const int RowIdle = 0, RowRunLoop = 4, RowRunningJump = 6, RowJumpLoop = 8,
-        RowFallLoop = 11, RowLand = 12;
+        RowFall = 10, RowLand = 12;
 
     // SaraShooting columns
     private const int ColStand = 0, ColCrouch = 1, ColRun = 2, ColFall = 13;
@@ -145,8 +147,19 @@ public class Player
     private float _animationTime;
     private float _runDistance;
     private float _landTimer;
+    private int _stepCount;
 
     public PlayerState State { get; private set; } = PlayerState.Idle;
+
+    /// <summary>
+    /// Raised when one of Sara's feet comes down while she runs (for footstep sounds)
+    /// </summary>
+    public event Action Footstep;
+
+    /// <summary>
+    /// Raised when Sara lands after a jump or a fall
+    /// </summary>
+    public event Action Landed;
 
     public Vector2 Velocity => _velocity;
 
@@ -207,8 +220,8 @@ public class Player
     /// </summary>
     public void LoadContent(ContentManager content)
     {
-        _mainSheet = content.Load<Texture2D>("Textures/Sprites/Sara/SaraMain");
-        _shootingSheet = content.Load<Texture2D>("Textures/Sprites/Sara/SaraShooting");
+        _mainSheet = content.Load<Texture2D>("Textures/Sprites/Sara/SaraHelmetMain");
+        _shootingSheet = content.Load<Texture2D>("Textures/Sprites/Sara/SaraHelmetShooting");
     }
 
     /// <summary>
@@ -310,6 +323,7 @@ public class Player
             {
                 _grounded = true;
                 _jumpHeld = false;
+                if (_airTime > 0.1f) Landed?.Invoke();
                 // Only show the landing animation after a real fall
                 if (_airTime > 0.25f) _landTimer = 4 / 16.5f;
             }
@@ -337,6 +351,12 @@ public class Player
 
         // Any movement cancels the landing animation
         if (State != PlayerState.Land) _landTimer = 0;
+
+        // The run cycle is 10 frames, one per stride, with a foot coming down every 5
+        int steps = (int)(_runDistance / (StrideLength * 5f));
+        if (steps != _stepCount && State == PlayerState.Run)
+            Footstep?.Invoke();
+        _stepCount = steps;
 
         if (State != previous && !(previous == PlayerState.Jump && State == PlayerState.Fall))
             _animationTime = 0;
@@ -402,12 +422,12 @@ public class Player
             case PlayerState.Fall:
             {
                 if (InCombat)
-                    return Shooting(ColFall + Loop(4, 12.5f), aimRow);
+                    return Shooting(ColFall, aimRow);
                 if (_airTime < 4 / 12.5f && State == PlayerState.Jump)
                     return Main(Once(4, 12.5f), RowRunningJump);
                 if (_velocity.Y < 80f)
                     return Main(Loop(4, 12.5f), RowJumpLoop);
-                return Main(Loop(4, 12.5f), RowFallLoop);
+                return Main(0, RowFall);
             }
 
             case PlayerState.Land:

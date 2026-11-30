@@ -1,4 +1,5 @@
 using System;
+using Microsoft.Xna.Framework.Graphics;
 using CIS580.Input;
 using CIS580.UI;
 using CIS580.UI.Widgets;
@@ -20,7 +21,7 @@ public class MainMenuLayer : MechaMenuLayer
     /// </param>
     /// <param name="onExit">Called when the player confirms they want to exit</param>
     public MainMenuLayer(Action<InputSource> onPlay, Action<InputSource> onLocalMultiplayer, Action onExit)
-        : base("MECHA HORDE")
+        : base("MECHAHORDE")
     {
         _onExit = onExit;
 
@@ -29,6 +30,13 @@ public class MainMenuLayer : MechaMenuLayer
             Menu.Add(new ButtonItem("MULTIPLAYER", onLocalMultiplayer));
         Menu.Add(new ButtonItem("OPTIONS", _ => Open(new OptionsLayer())))
             .Add(new ButtonItem("EXIT", OnCancel));
+    }
+
+    protected override void Load()
+    {
+        base.Load();
+        // The MECHAHORDE logo (Ethnocentric, pre-rendered) in place of the title text
+        TitleImage = Game.Content.Load<Texture2D>("Textures/Title/logo");
     }
 
     /// <summary>

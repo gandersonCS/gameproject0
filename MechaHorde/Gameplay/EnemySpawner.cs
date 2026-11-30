@@ -92,6 +92,24 @@ public class EnemySpawner
     /// </summary>
     public event Action<Enemy> EnemyDamaged;
 
+<<<<<<< HEAD
+=======
+    /// <summary>
+    /// Raised when an enemy is sent in (just off the screen)
+    /// </summary>
+    public event Action<Enemy> EnemySpawned;
+
+    /// <summary>
+    /// Raised when a walking enemy's foot comes down
+    /// </summary>
+    public event Action<Enemy> EnemyStepped;
+
+    /// <summary>
+    /// Raised when a wave starts, with its number (1 for the first)
+    /// </summary>
+    public event Action<int> WaveStarted;
+
+>>>>>>> 4bdc8b6475b0298d6b41450a1688b39ee4a4ce74
     private float SpawnInterval => Math.Max(0.35f, 1.5f - 0.1f * (Wave - 1));
     private int MaxAlive => Math.Min(20, 5 + Wave);
 
@@ -129,7 +147,11 @@ public class EnemySpawner
         }
 
         foreach (var enemy in _enemies)
+        {
             enemy.Update(gameTime, player);
+            if (enemy.SteppedThisFrame)
+                EnemyStepped?.Invoke(enemy);
+        }
 
         CheckBullets(bullets, dt);
 
@@ -171,6 +193,7 @@ public class EnemySpawner
         Wave = wave;
         _leftToSpawn = 4 + 3 * (wave - 1);
         _spawnTimer = 0;
+        WaveStarted?.Invoke(wave);
     }
 
     /// <summary>
@@ -206,7 +229,9 @@ public class EnemySpawner
             _ => Enemy.GroundY
         };
 
-        _enemies.Add(new Enemy(type, new Vector2(x, y), _sprites));
+        var enemy = new Enemy(type, new Vector2(x, y), _sprites);
+        _enemies.Add(enemy);
+        EnemySpawned?.Invoke(enemy);
     }
 
     /// <summary>
