@@ -11,7 +11,7 @@ namespace MechaHorde.UI;
 
 /// <summary>
 /// A menu in MechaHorde's style: its items are sci-fi panel buttons in a column down the left
-/// of the screen, under a gold title in the top left. The selected (or hovered) button grows,
+/// (or right) of the screen, under a gold title in the top left (or right). The selected (or hovered) button grows,
 /// lights up, and gets a colored edge.
 /// </summary>
 /// <remarks>
@@ -70,6 +70,27 @@ public abstract class MechaMenuLayer : MenuLayer
     /// How big <see cref="TitleImage"/> is drawn
     /// </summary>
     protected float TitleImageScale { get; set; } = 0.6f;
+
+    /// <summary>
+    /// Puts the buttons in a column down the right of the screen instead of the left
+    /// </summary>
+    protected bool ButtonsOnRight { get; set; }
+
+    /// <summary>
+    /// Puts the title in the top right instead of the top left
+    /// </summary>
+    protected bool TitleOnRight { get; set; }
+
+    /// <summary>
+    /// How visible the title is, from 0 to 1, on top of the menu's transition (e.g. to fade the
+    /// title in on its own)
+    /// </summary>
+    protected float TitleFade { get; set; } = 1f;
+
+    /// <summary>
+    /// How visible the buttons are, from 0 to 1, on top of the menu's transition
+    /// </summary>
+    protected float ButtonsFade { get; set; } = 1f;
 
     protected override void Load()
     {
@@ -131,17 +152,29 @@ public abstract class MechaMenuLayer : MenuLayer
         var font = Theme.TextFont;
         float alpha = Transition.Alpha;
         float slide = Transition.State == TransitionState.Exiting ? Transition.Offset * 600 : -Transition.Offset * 300;
+        // Things on the right slide the other way, so they come in from (and leave by) the right edge
+        float side = ButtonsOnRight ? -1 : 1;
+        float titleSlide = TitleOnRight ? -slide : slide;
+        float titleAlpha = alpha * TitleFade;
         float height = ButtonHeight();
         float textScale = Math.Min(1f, height / TextHeightForFullSize);
 
         SpriteBatch.Begin(transformMatrix: UiTransform);
 
-        // The title, in the top left
-        if (TitleImage != null)
-            SpriteBatch.Draw(TitleImage, new Vector2(LeftMargin + slide, TitleY + 20), null, Color.White * alpha, 0f,
-                Vector2.Zero, TitleImageScale, SpriteEffects.None, 0f);
-        else
-            SpriteBatch.DrawString(Theme.TitleFont, Title, new Vector2(LeftMargin + slide, TitleY), TitleColor * alpha);
+        // The title, in the top left (or right)
+        if (titleAlpha > 0)
+        {
+            float titleWidth = TitleImage != null ? TitleImage.Width * TitleImageScale : Theme.TitleFont.MeasureString(Title ?? "").X;
+            float titleX = (TitleOnRight ? UiSize.X - LeftMargin - titleWidth : LeftMargin) + titleSlide;
+            if (TitleImage != null)
+                SpriteBatch.Draw(TitleImage, new Vector2(titleX, TitleY + 20), null, Color.White * titleAlpha, 0f,
+                    Vector2.Zero, TitleImageScale, SpriteEffects.None, 0f);
+            else
+                SpriteBatch.DrawString(Theme.TitleFont, Title, new Vector2(titleX, TitleY), TitleColor * titleAlpha);
+        }
+
+        slide *= side;
+        alpha *= ButtonsFade;
 
         int visible = VisibleCount();
         ScrollToSelection(visible);
@@ -151,10 +184,12 @@ public abstract class MechaMenuLayer : MenuLayer
             var bounds = ButtonBounds(i);
             bool selected = HasFocus && i == Menu.SelectedIndex && item.IsEnabled;
 
-            // The selected button grows (about its middle, vertically) and moves out a little
+            // The selected button grows (about its middle, vertically) and moves out a little,
+            // toward the middle of the screen
             float grow = selected ? SelectedGrow : 1f;
             var size = new Vector2(bounds.Width * grow, bounds.Height * grow);
-            var position = new Vector2(bounds.X + slide + (selected ? SelectedNudge : 0),
+            float growLeft = ButtonsOnRight ? size.X - bounds.Width : 0;
+            var position = new Vector2(bounds.X - growLeft + slide + (selected ? SelectedNudge * side : 0),
                 bounds.Y - (size.Y - bounds.Height) / 2);
             var panel = new Rectangle((int)position.X, (int)position.Y, (int)size.X, (int)size.Y);
 
@@ -162,8 +197,9 @@ public abstract class MechaMenuLayer : MenuLayer
             SpriteBatch.Draw(_button, panel, Color.White * (alpha * (selected ? 1f : 0.85f)));
             if (selected)
             {
+                int accentX = ButtonsOnRight ? panel.Right + 6 : panel.X - (int)AccentWidth - 6;
                 SpriteBatch.Draw(Stack.BlankTexture,
-                    new Rectangle(panel.X - (int)AccentWidth - 6, panel.Y + panel.Height / 8, (int)AccentWidth, panel.Height * 3 / 4),
+                    new Rectangle(accentX, panel.Y + panel.Height / 8, (int)AccentWidth, panel.Height * 3 / 4),
                     Theme.SelectedColor * alpha);
             }
 
@@ -176,11 +212,12 @@ public abstract class MechaMenuLayer : MenuLayer
 
         // Markers when there are more buttons than fit on screen
         float markerScale = textScale * 0.7f;
+        float markerX = (ButtonsOnRight ? UiSize.X - LeftMargin - MinButtonWidth : LeftMargin) + slide;
         if (_firstVisible > 0)
-            SpriteBatch.DrawString(font, "^ more", new Vector2(LeftMargin + slide, FirstButtonY - font.LineSpacing * markerScale - 8),
+            SpriteBatch.DrawString(font, "^ more", new Vector2(markerX, FirstButtonY - font.LineSpacing * markerScale - 8),
                 Theme.DisabledColor * alpha, 0f, Vector2.Zero, markerScale, SpriteEffects.None, 0f);
         if (_firstVisible + visible < Menu.Items.Count)
-            SpriteBatch.DrawString(font, "v more", new Vector2(LeftMargin + slide, ButtonY(visible, height) - height * GapFraction + 8),
+            SpriteBatch.DrawString(font, "v more", new Vector2(markerX, ButtonY(visible, height) - height * GapFraction + 8),
                 Theme.DisabledColor * alpha, 0f, Vector2.Zero, markerScale, SpriteEffects.None, 0f);
 
         SpriteBatch.End();
@@ -213,7 +250,8 @@ public abstract class MechaMenuLayer : MenuLayer
         float textScale = Math.Min(1f, height / TextHeightForFullSize);
         float textWidth = Theme.TextFont.MeasureString(Menu.Items[index].Text).X * textScale;
         float width = Math.Max(MinButtonWidth, textWidth + height * TextInset * 2.5f);
-        return new Rectangle((int)LeftMargin, (int)ButtonY(row, height), (int)width, (int)height);
+        float x = ButtonsOnRight ? UiSize.X - LeftMargin - width : LeftMargin;
+        return new Rectangle((int)x, (int)ButtonY(row, height), (int)width, (int)height);
     }
 
     private static float ButtonY(int row, float height) => FirstButtonY + row * height * (1 + GapFraction);
