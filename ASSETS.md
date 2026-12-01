@@ -5,6 +5,12 @@ Content assets live in `MechaHorde.Content/Assets/`.
 
 ## Textures
 
+- `Textures/SuitUp/vignette.png` - the suit-up sequence's vignette, made for MechaHorde. Part of this project.
+  (The suit-up itself cuts Sara's silhouette and suit pieces at runtime from the Space Sara sheets above.)
+- `Textures/Crosshair/circle_5.png` - circle-5 from the Crosshairs Pack 1.00 by fluxord (made for Red Eclipse),
+  scaled down, released under CC-BY-SA 3.0 (see `Textures/Crosshair/LICENSE-crosshairs.txt`).
+- `Textures/UI/panel_square.png`, `panel_wide.png`, `panel_tall.png` - the BlankPanel 1-3 screens (the mission
+  briefing panels). TODO: add their author, source and license.
 - `Textures/Lab/lab_back.png`, `lab_tank_1.png`, `lab_tank_2.png`, `lab_tank_3.png`, `lab_support.png` - the
   Scifi Lab environment (`layers/back.png` and `layers/Props/*`) by Luis Zuno (ansimuz)
   [http://www.ansimuz.com](http://www.ansimuz.com). Free for personal or commercial projects, may be
@@ -140,6 +146,13 @@ Content assets live in `MechaHorde.Content/Assets/`.
 - `Audio/Sfx/player_join.wav`, `Audio/Sfx/player_leave.wav` - procedurally generated for the CIS580
   game architecture, released under the public domain
 
+- `Audio/Sfx/SuitUp/thud2.wav`, `thud3.wav`, `clink1.wav`, `clink2.wav`, `clink3.wav`, `bong1.wav`, `bing1.wav` - metal
+  hits for suit pieces connecting in the suit-up. TODO: add their author, source and license.
+- `Audio/Sfx/SuitUp/mechanical_clicks_01/02/04/05.wav` - servo sounds as suit pieces come in, converted from the
+  "mechanical" pack's FLACs. TODO: add their author, source and license.
+- `Audio/Sfx/SuitUp/helmet_forge.wav` - the helmet locking on: the last of the three hammer hits in `forger.ogg`,
+  with a low thump, reverb and echoes added by `Tools/MenuArt/make_helmet_forge.py`. TODO: add forger.ogg's
+  author, source and license.
 - `Audio/Sfx/SuitUp/helmet_clang.wav` - the suit-up hammer hit, made for MechaHorde by
   `Tools/TitleArt/make_clang.py` from sounds in this list: `Impacts/clang_heavy_1.wav` and
   `clang_heavy_2.wav` (bart, CC0) pitched down, and `Robots/ground_pound.wav` (Osare.10 Sound Pack,

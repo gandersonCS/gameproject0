@@ -121,6 +121,11 @@ public sealed class InGameState : AppState, ILoadable
         var hud = Show(new HudLayer(_players, Battlefield));
         GameEventRaised += hud.OnGameEvent;
 
+        // The crosshair stands in for the mouse pointer, only while the game is being played
+        // (not under the pause menu)
+        var crosshair = Show(new CrosshairLayer(() => IsTop));
+        Battlefield.PlayerShot += crosshair.Kick;
+
         // So do the sounds and the game feel (shake, rumble, hit-stop)
         var feedback = new GameFeedback(_players, _levelView, _rumble, _hitStop);
         GameEventRaised += feedback.OnGameEvent;
@@ -146,6 +151,7 @@ public sealed class InGameState : AppState, ILoadable
         // Stop the game's sounds and vibration (the music changes with the next state)
         _rumble.StopAll();
         _audio?.Audio.Effects.StopAll();
+        Game.IsMouseVisible = true;
 
         // The level view keeps drawing (with this content) while it fades out, so only
         // unload the content once it is gone

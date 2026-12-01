@@ -53,6 +53,10 @@ public sealed class GameAudio
     private readonly SoundCue _playerHurt;
     private readonly SoundCue _suitUpShot;
     private readonly SoundCue _helmetClang;
+    private readonly SoundCue _armorClamp;
+    private readonly SoundCue _suitServo;
+    private readonly SoundCue _helmetForge;
+    private readonly System.Collections.Generic.Dictionary<string, SoundCue> _suitHits = new();
 
     /// <param name="audio">The audio manager</param>
     /// <param name="content">Loads the sounds; they stay loaded while the game runs</param>
@@ -111,6 +115,14 @@ public sealed class GameAudio
         _enemyLaser = new SoundCue(audio.Effects, Sfx("Weapons/laser_rifle")) { Volume = 0.35f, PitchVariation = 0.1f, MaxInstances = 3 };
         _enemyBurst = new SoundCue(audio.Effects, Sfx("Weapons/burst_fire")) { Volume = 0.4f, PitchVariation = 0.08f, MaxInstances = 3 };
         _suitUpShot = new SoundCue(audio.Ui, Sfx("Weapons/rifle_shot_2")) { MaxInstances = 1 };
+        _armorClamp = new SoundCue(audio.Ui, Sfx("Impacts/clang_heavy_1"), Sfx("Impacts/clang_heavy_2")) { Volume = 0.85f, PitchVariation = 0.04f };
+        // The suit-up: servos whirring as each piece comes in, a metal hit as it connects, and
+        // the heavy forge hit (with its hall echo) as the helmet locks on
+        _suitServo = new SoundCue(audio.Ui, Sfx("SuitUp/mechanical_clicks_01"), Sfx("SuitUp/mechanical_clicks_02"),
+            Sfx("SuitUp/mechanical_clicks_04"), Sfx("SuitUp/mechanical_clicks_05")) { Volume = 0.8f, PitchVariation = 0.05f };
+        foreach (var hit in new[] { "thud2", "thud3", "clink1", "clink2", "clink3", "bong1", "bing1" })
+            _suitHits[hit] = new SoundCue(audio.Ui, Sfx("SuitUp/" + hit)) { PitchVariation = 0.02f };
+        _helmetForge = new SoundCue(audio.Ui, Sfx("SuitUp/helmet_forge")) { MaxInstances = 1 };
         _helmetClang = new SoundCue(audio.Ui, Sfx("SuitUp/helmet_clang")) { MaxInstances = 1 };
         _playerHurt = new SoundCue(audio.Effects, Sfx("Player/hurt")) { Volume = 0.7f, PitchVariation = 0.05f, MaxInstances = 1, Cooldown = TimeSpan.FromMilliseconds(150) };
         _pickupScrap = new SoundCue(audio.Effects, Sfx("Player/pickup"))
@@ -224,6 +236,40 @@ public sealed class GameAudio
     /// The heavy, echoing hammer hit as Sara's helmet locks on
     /// </summary>
     public void PlayHelmetClang() => _helmetClang.Play();
+
+    /// <summary>
+    /// A piece of armor clamping on during the suit-up (the gauntlets, legs, rifle and chest)
+    /// </summary>
+    public void PlayArmorClamp(float pitch = 0f) => _armorClamp.Play(pitch: pitch);
+
+    /// <summary>
+    /// Servos whirring as a piece of the suit comes in, during the suit-up
+    /// </summary>
+    public void PlaySuitServo() => _suitServo.Play();
+
+    /// <summary>
+    /// A piece of the suit connecting: one of thud2, thud3, clink1, clink2, clink3, bong1 or bing1
+    /// </summary>
+    public void PlaySuitHit(string name)
+    {
+        if (_suitHits.TryGetValue(name, out var cue))
+            cue.Play();
+    }
+
+    /// <summary>
+    /// The helmet locking on at the end of the suit-up: one heavy forge hit, echoing
+    /// </summary>
+    public void PlayHelmetForge() => _helmetForge.Play();
+
+    /// <summary>
+    /// A player joining in the multiplayer lab
+    /// </summary>
+    public void PlayPlayerJoined() => _playerJoined.Play();
+
+    /// <summary>
+    /// A player leaving the multiplayer lab
+    /// </summary>
+    public void PlayPlayerLeft() => _playerLeft.Play();
 
     /// <summary>
     /// Fades the music out (e.g. so the suit-up clang lands in silence)

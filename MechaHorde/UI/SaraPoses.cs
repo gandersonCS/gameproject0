@@ -17,7 +17,7 @@ internal static class SaraPoses
     /// <summary>Her feet, at the bottom middle of each cell</summary>
     public static readonly Vector2 Origin = new(24, 48);
 
-    public const int RowIdle = 0, RowRunBegin = 3, RowRunLoop = 4, RowRunStop = 5;
+    public const int RowIdle = 0, RowRunBegin = 3, RowRunLoop = 4, RowRunStop = 5, RowJumpBegin = 6, RowJumpLoop = 8;
     public const int RunFrames = 10, RunStopFrames = 3, IdleFrames = 4;
     public const float IdleFps = 4.2f, RunStopFps = 12.5f;
 

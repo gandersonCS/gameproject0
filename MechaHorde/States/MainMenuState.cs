@@ -18,8 +18,8 @@ namespace MechaHorde.States;
 /// </para>
 /// <para>
 /// Campaign opens mission select; picking a mission goes to the lab (<see cref="LabState"/>)
-/// with it. Multiplayer goes to the local multiplayer lobby for now (it'll become the
-/// multiplayer lab). Extras is a placeholder.
+/// with it. Multiplayer goes to the multiplayer lab, where players join from the pods. Extras
+/// is a placeholder.
 /// </para>
 /// </remarks>
 public sealed class MainMenuState : AppState
@@ -44,7 +44,7 @@ public sealed class MainMenuState : AppState
         Show(new MainMenuLayer(
             showTitle: _showTitle,
             onCampaign: OpenMissionSelect,
-            onMultiplayer: _ => Flow.Change(new LobbyState()),
+            onMultiplayer: _ => Flow.Change(LabState.Multiplayer()),
             onExtras: _ => Show(new NoticeLayer("EXTRAS\n\nComing soon.")),
             onExit: () => Game.Exit()));
     }
@@ -55,7 +55,7 @@ public sealed class MainMenuState : AppState
     private void OpenMissionSelect(InputSource chosenWith)
     {
         var player = Controls.SinglePlayerFor(chosenWith);
-        Show(new MissionSelectLayer(mission => Flow.Change(new LabState(player, mission))));
+        Show(new MissionSelectLayer(mission => Flow.Change(LabState.Campaign(player, mission))));
     }
 
     private GameControls Controls => Game.Services.GetService<GameControls>();
