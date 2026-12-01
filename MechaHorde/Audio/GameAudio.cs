@@ -56,6 +56,7 @@ public sealed class GameAudio
     private readonly SoundCue _armorClamp;
     private readonly SoundCue _suitServo;
     private readonly SoundCue _helmetForge;
+    private readonly SoundCue _suitUpMusic;
     private readonly System.Collections.Generic.Dictionary<string, SoundCue> _suitHits = new();
 
     /// <param name="audio">The audio manager</param>
@@ -123,6 +124,9 @@ public sealed class GameAudio
         foreach (var hit in new[] { "thud2", "thud3", "clink1", "clink2", "clink3", "bong1", "bing1" })
             _suitHits[hit] = new SoundCue(audio.Ui, Sfx("SuitUp/" + hit)) { PitchVariation = 0.02f };
         _helmetForge = new SoundCue(audio.Ui, Sfx("SuitUp/helmet_forge")) { MaxInstances = 1 };
+        // The opening of "Black Rock", cut to end where the helmet lands (its own clip, so it
+        // stays exactly in step with the suit-up)
+        _suitUpMusic = new SoundCue(audio.Ui, Sfx("SuitUp/suitup_music")) { MaxInstances = 1 };
         _helmetClang = new SoundCue(audio.Ui, Sfx("SuitUp/helmet_clang")) { MaxInstances = 1 };
         _playerHurt = new SoundCue(audio.Effects, Sfx("Player/hurt")) { Volume = 0.7f, PitchVariation = 0.05f, MaxInstances = 1, Cooldown = TimeSpan.FromMilliseconds(150) };
         _pickupScrap = new SoundCue(audio.Effects, Sfx("Player/pickup"))
@@ -260,6 +264,11 @@ public sealed class GameAudio
     /// The helmet locking on at the end of the suit-up: one heavy forge hit, echoing
     /// </summary>
     public void PlayHelmetForge() => _helmetForge.Play();
+
+    /// <summary>
+    /// The suit-up's music, from its start (it ends as the helmet lands)
+    /// </summary>
+    public void PlaySuitUpMusic() => _suitUpMusic.Play();
 
     /// <summary>
     /// A player joining in the multiplayer lab

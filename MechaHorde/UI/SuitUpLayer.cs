@@ -8,11 +8,12 @@ namespace MechaHorde.UI;
 
 /// <summary>
 /// The suit-up, played over the lab when a mission launches (in place of a loading screen),
-/// like the suit-ups in the Iron Man films: the lab darkens behind a vignette, and Sara stands
-/// in the middle of the screen as a black silhouette (just her hair showing). The camera moves
+/// like the suit-ups in the Iron Man films, cut to the opening of "Black Rock": the lab goes
+/// almost black, and Sara stands in a spotlight in the middle of the screen as a black
+/// silhouette (just her hair showing). On the music's beats, the camera moves
 /// in on each part of her as her actual suit is put together on her, piece by piece: the legs,
 /// the shoulder, the gun (her whole forearm), the chest, and last the helmet, which drops on with
-/// one heavy, echoing forge hit. Each piece comes in to the whir of servos with LEDs glowing
+/// one heavy, echoing forge hit on the music's big accent, where the music ends. Each piece comes in to the whir of servos with LEDs glowing
 /// under it where it'll go, then connects with a metal hit and the LEDs go out. Then the camera
 /// pulls back to show her suited up exactly as she looks in play, and fades out to the mission.
 /// </summary>
@@ -44,22 +45,28 @@ public class SuitUpLayer : Layer
     /// One piece of the suit: when the camera moves in on it, where it comes in from, and the
     /// metal hit it connects with
     /// </summary>
-    private sealed record Piece(PieceKind Kind, double Start, Vector2 Focus, float Zoom, Vector2 From, int SplitX, string Hit);
+    /// <remarks>
+    /// The times (seconds from the start) are when the camera starts moving to it, when its LEDs
+    /// come on, when it starts flying in, and when it lands (on a beat of the music)
+    /// </remarks>
+    private sealed record Piece(PieceKind Kind, double CameraAt, double LedsAt, double FlyAt, double LandsAt,
+        Vector2 Focus, float Zoom, Vector2 From, int SplitX, string Hit);
 
-    /// <summary>After the camera starts moving to a piece: the LEDs come on, it flies in, and it lands</summary>
-    private const double LedsOn = 0.3, FlyStart = 0.5, Lands = 0.85, CameraMove = 0.45;
-    private static readonly Color LedColor = new(120, 240, 255);
+    private const double CameraMove = 0.3;
+    private static readonly Color LedColor = new(120, 240, 255), SpotColor = new(255, 236, 210);
 
+    // Short for the legs and shoulder, a little longer for the gun and chest, and a slow build
+    // for the helmet, which lands on the music's accent at 6.92 s
     private static readonly Piece[] Pieces =
     {
-        new(PieceKind.Legs, 1.0, new Vector2(27, 40), 2.1f, new Vector2(8, 0), 27, "thud2"),
-        new(PieceKind.Shoulder, 2.25, new Vector2(24, 19), 3.0f, new Vector2(-9, -5), 0, "clink1"),
-        new(PieceKind.GunForearm, 3.5, new Vector2(34, 20), 3.0f, new Vector2(12, 0), 0, "bing1"),
-        new(PieceKind.Chest, 4.75, new Vector2(25, 26), 2.2f, new Vector2(10, 0), 25, "bong1"),
-        new(PieceKind.Helmet, 6.0, new Vector2(27, 14), 3.0f, new Vector2(0, -12), 0, null),
+        new(PieceKind.Legs, 1.00, 1.15, 1.35, 1.65, new Vector2(27, 40), 2.1f, new Vector2(8, 0), 27, "thud2"),
+        new(PieceKind.Shoulder, 1.75, 1.85, 1.97, 2.27, new Vector2(24, 19), 3.0f, new Vector2(-9, -5), 0, "clink1"),
+        new(PieceKind.GunForearm, 2.37, 2.50, 2.70, 3.07, new Vector2(34, 20), 3.0f, new Vector2(12, 0), 0, "bing1"),
+        new(PieceKind.Chest, 3.17, 3.30, 3.50, 3.88, new Vector2(25, 26), 2.2f, new Vector2(10, 0), 25, "bong1"),
+        new(PieceKind.Helmet, 4.00, 4.30, 5.40, 6.92, new Vector2(27, 14), 3.0f, new Vector2(0, -30), 0, null),
     };
-    /// <summary>The timeline, in seconds</summary>
-    private const double FadeIn = 0.7, FigureIn = 0.4, FigureFullyIn = 0.9, PullBack = 7.05, FadeOut = 8.0, Done = 8.8;
+    /// <summary>The timeline, in seconds: the scene changes, then after the helmet it pulls back to the whole suit</summary>
+    private const double FadeIn = 0.6, FigureIn = 0.2, FigureFullyIn = 0.8, PullBack = 7.0, FadeOut = 8.2, Done = 8.9;
     private static readonly Vector2 WholeFigure = new(28, 29);
 
     private readonly string _suitSheet;
@@ -72,7 +79,7 @@ public class SuitUpLayer : Layer
     private readonly bool[] _landed = new bool[Pieces.Length];
     private GameAudio _audio;
     private double _time;
-    private bool _done;
+    private bool _done, _started;
 
     /// <param name="onDone">Called once it has faded to black</param>
     /// <param name="suitSheet">The suit to put on her (its sprite sheet)</param>
@@ -155,8 +162,9 @@ public class SuitUpLayer : Layer
                 led.Dispose();
         };
 
-        _audio?.PlaySuitUpShot();
-        _audio?.FadeOutMusic(1.0);
+        // The menu music gives way to the suit-up's own (which starts on the first update, so
+        // it's in step with the timeline)
+        _audio?.FadeOutMusic(0.3);
     }
 
     private static Color[] ReadPose(Texture2D sheet)
@@ -180,18 +188,26 @@ public class SuitUpLayer : Layer
 
     public override void Update(GameTime gameTime)
     {
-        _time += gameTime.ElapsedGameTime.TotalSeconds;
+        if (!_started)
+        {
+            _started = true;
+            _audio?.PlaySuitUpMusic();
+        }
+        else
+        {
+            _time += gameTime.ElapsedGameTime.TotalSeconds;
+        }
 
         for (int i = 0; i < Pieces.Length; i++)
         {
             // Servos whir as the piece starts coming in...
-            if (!_moving[i] && _time >= Pieces[i].Start + LedsOn)
+            if (!_moving[i] && _time >= Pieces[i].FlyAt)
             {
                 _moving[i] = true;
                 _audio?.PlaySuitServo();
             }
             // ...and it connects with a metal hit (the helmet with the forge hit)
-            if (_landed[i] || _time < Pieces[i].Start + Lands)
+            if (_landed[i] || _time < Pieces[i].LandsAt)
                 continue;
             _landed[i] = true;
             if (Pieces[i].Kind == PieceKind.Helmet)
@@ -220,15 +236,15 @@ public class SuitUpLayer : Layer
         float zoom = 1;
         foreach (var piece in Pieces)
         {
-            float f = Ease((_time - piece.Start) / CameraMove);
+            float f = Ease((_time - piece.CameraAt) / CameraMove);
             focus = Vector2.Lerp(focus, piece.Focus, f);
             zoom = MathHelper.Lerp(zoom, piece.Zoom, f);
         }
-        float back = Ease((_time - PullBack) / 0.6);
+        float back = Ease((_time - PullBack) / 0.45);
         return (Vector2.Lerp(focus, WholeFigure, back), MathHelper.Lerp(zoom, 1, back));
     }
 
-    private double HelmetLands => Pieces[^1].Start + Lands;
+    private double HelmetLands => Pieces[^1].LandsAt;
 
     // ------------------------------------------------------------------ drawing
 
@@ -236,7 +252,7 @@ public class SuitUpLayer : Layer
     {
         // The lab darkens behind a vignette
         float dark = Ease(_time / FadeIn);
-        Stack.FillScreen(Color.Black * (0.78f * dark));
+        Stack.FillScreen(Color.Black * (0.94f * dark));
         SpriteBatch.Begin(transformMatrix: UiTransform);
         SpriteBatch.Draw(_vignette, new Rectangle(-40, -40, (int)UiSize.X + 80, (int)UiSize.Y + 80), Color.White * dark);
         SpriteBatch.End();
@@ -248,7 +264,7 @@ public class SuitUpLayer : Layer
         var shake = Vector2.Zero;
         for (int i = 0; i < Pieces.Length; i++)
         {
-            double since = _time - (Pieces[i].Start + Lands);
+            double since = _time - Pieces[i].LandsAt;
             if (since >= 0 && since < 0.35)
             {
                 float amount = (Pieces[i].Kind == PieceKind.Helmet ? 14 : 5) * (float)(1 - since / 0.35);
@@ -258,8 +274,17 @@ public class SuitUpLayer : Layer
         var transform = Matrix.CreateTranslation(-focus.X, -focus.Y, 0) * Matrix.CreateScale(scale, scale, 1)
             * Matrix.CreateTranslation(UiSize.X / 2 + shake.X, UiSize.Y / 2 + shake.Y, 0) * UiTransform;
 
-        // Sara: a black silhouette, with her hair until the helmet goes on
+        // A spotlight on her from above: a soft beam, and a pool of light where she stands
         float figure = Ease((_time - FigureIn) / (FigureFullyIn - FigureIn));
+        SpriteBatch.Begin(blendState: BlendState.Additive, transformMatrix: transform);
+        var glowCenter = new Vector2(_glow.Width / 2f, _glow.Height / 2f);
+        SpriteBatch.Draw(_glow, new Vector2(27, 8), null, SpotColor * (0.22f * figure), 0, glowCenter,
+            new Vector2(34f / _glow.Width, 110f / _glow.Height), SpriteEffects.None, 0);
+        SpriteBatch.Draw(_glow, new Vector2(27, 47), null, SpotColor * (0.5f * figure), 0, glowCenter,
+            new Vector2(40f / _glow.Width, 8f / _glow.Height), SpriteEffects.None, 0);
+        SpriteBatch.End();
+
+        // Sara: a black silhouette, with her hair until the helmet goes on
         SpriteBatch.Begin(samplerState: SamplerState.PointClamp, transformMatrix: transform);
         SpriteBatch.Draw(_silhouette, Vector2.Zero, Color.White * figure);
         if (_time < HelmetLands)
@@ -271,7 +296,7 @@ public class SuitUpLayer : Layer
         SpriteBatch.Begin(blendState: BlendState.Additive, samplerState: SamplerState.PointClamp, transformMatrix: transform);
         for (int i = 0; i < Pieces.Length; i++)
         {
-            double since = _time - Pieces[i].Start - LedsOn;
+            double since = _time - Pieces[i].LedsAt;
             if (since < 0 || _landed[i])
                 continue;
             float on = (float)Math.Clamp(since / 0.15, 0, 1);
@@ -282,7 +307,7 @@ public class SuitUpLayer : Layer
         SpriteBatch.Begin(blendState: BlendState.Additive, transformMatrix: transform);
         for (int i = 0; i < Pieces.Length; i++)
         {
-            double since = _time - Pieces[i].Start - LedsOn;
+            double since = _time - Pieces[i].LedsAt;
             if (since < 0 || _landed[i])
                 continue;
             float on = (float)Math.Clamp(since / 0.15, 0, 1);
@@ -296,11 +321,13 @@ public class SuitUpLayer : Layer
         for (int i = 0; i < Pieces.Length; i++)
         {
             var piece = Pieces[i];
-            double t = (_time - piece.Start - FlyStart) / (Lands - FlyStart);
+            double t = (_time - piece.FlyAt) / (piece.LandsAt - piece.FlyAt);
             if (t < 0)
                 continue;
             float p = (float)Math.Clamp(t, 0, 1);
-            var offset = piece.From * (1 - p * p);       // speeding up, then slamming into place
+            // Speeding up, then slamming into place (the helmet lowers slowly, then drops)
+            float travel = piece.Kind == PieceKind.Helmet ? p * p * p : p * p;
+            var offset = piece.From * (1 - travel);
             float alpha = Math.Clamp(p * 3, 0, 1);
             if (piece.SplitX > 0)
             {
@@ -321,7 +348,7 @@ public class SuitUpLayer : Layer
         SpriteBatch.Begin(blendState: BlendState.Additive, samplerState: SamplerState.PointClamp, transformMatrix: transform);
         for (int i = 0; i < Pieces.Length; i++)
         {
-            double since = _time - (Pieces[i].Start + Lands);
+            double since = _time - Pieces[i].LandsAt;
             if (since >= 0 && since < 0.3)
                 SpriteBatch.Draw(_pieces[i], Vector2.Zero, Color.White * (float)(1 - since / 0.3));
         }

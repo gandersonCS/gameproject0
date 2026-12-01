@@ -150,6 +150,8 @@ Content assets live in `MechaHorde.Content/Assets/`.
   hits for suit pieces connecting in the suit-up. TODO: add their author, source and license.
 - `Audio/Sfx/SuitUp/mechanical_clicks_01/02/04/05.wav` - servo sounds as suit pieces come in, converted from the
   "mechanical" pack's FLACs. TODO: add their author, source and license.
+- `Audio/Sfx/SuitUp/suitup_music.wav` - the suit-up's music: the first 6.95 s of "Black Rock", cut to end as the
+  helmet lands. TODO: add its composer, source and license.
 - `Audio/Sfx/SuitUp/helmet_forge.wav` - the helmet locking on: the last of the three hammer hits in `forger.ogg`,
   with a low thump, reverb and echoes added by `Tools/MenuArt/make_helmet_forge.py`. TODO: add forger.ogg's
   author, source and license.
