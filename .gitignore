@@ -79,6 +79,8 @@ StyleCopReport.xml
 *.ilk
 *.meta
 *.obj
+# ...but keep the 3D models in the content Assets (MonoGame .obj meshes, not C++ object files)
+!**/Assets/Models/*.obj
 *.iobj
 *.pch
 *.pdb

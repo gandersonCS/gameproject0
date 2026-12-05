@@ -96,7 +96,7 @@ public class MechaHordeGame : Game
         if (args.Contains("--play"))
             _flow.Change(new LoadingState(new InGameState(new[] { _settings.Controls.SinglePlayer(0) })));
         else
-            _flow.Change(new MainMenuState(playIntro: true));    // opens with the credits and title screen
+            _flow.Change(new MainMenuState());
     }
 
     protected override void Initialize()
