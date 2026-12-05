@@ -33,6 +33,9 @@ public sealed class PausedState : AppState
             onQuitToMenu: () => Flow.Change(new MainMenuState()),
             onExit: () => Game.Exit()));
 
+        // The mission's goal, and how far along it Sara is, beside the menu
+        Show(new MissionGoalLayer(_game.Mission, _game.Battlefield));
+
         // Switch to the pause music; the gameplay music holds its place until the game resumes.
         // If the game stops, its sound effects pause too; menu sounds play on the separate UI
         // bus, so they still work.

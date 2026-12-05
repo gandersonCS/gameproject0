@@ -10,8 +10,16 @@ namespace MechaHorde.Campaign;
 /// <param name="Objective">What Sara has to do, shown in the mission briefing</param>
 /// <param name="Location">Where it takes place</param>
 /// <param name="IsUnlocked">Whether it can be played yet</param>
-public sealed record Mission(int Number, string Name, string Objective, string Location, bool IsUnlocked)
+/// <param name="WavesToSurvive">The goal: how many waves Sara has to survive to complete it</param>
+public sealed record Mission(int Number, string Name, string Objective, string Location, bool IsUnlocked,
+    int WavesToSurvive = 0)
 {
+    /// <summary>
+    /// The goal that completes the mission, e.g. "Survive 10 waves", shown in the briefing, on
+    /// the HUD and in the pause menu
+    /// </summary>
+    public string Goal => WavesToSurvive > 0 ? $"Survive {WavesToSurvive} waves" : "Classified";
+
     private static readonly string[] Numerals = { "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X" };
 
     /// <summary>
@@ -30,8 +38,8 @@ public static class Missions
     public static IReadOnlyList<Mission> All { get; } = new[]
     {
         new Mission(1, "CITY",
-            "The robot hordes have broken through into the city. Hold the streets, survive every wave, and drive them back.",
-            "THE CITY", true),
+            "The robot hordes have broken through into the city. Hold the streets and drive them back.",
+            "THE CITY", true, WavesToSurvive: 10),
         new Mission(2, "MISSION II", "Classified.", "UNKNOWN", false),
         new Mission(3, "MISSION III", "Classified.", "UNKNOWN", false),
         new Mission(4, "MISSION IV", "Classified.", "UNKNOWN", false),

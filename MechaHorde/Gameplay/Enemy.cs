@@ -37,6 +37,11 @@ namespace MechaHorde.Gameplay
         /// </summary>
         private const float HitFlashTime = 0.08f;
 
+        /// <summary>
+        /// The ranged robots fire when Sara is within this far to the side of them
+        /// </summary>
+        private const float FireRange = 130f;
+
         public Type EnemyType { get; }
         public Vector2 Position;
 
@@ -50,6 +55,34 @@ namespace MechaHorde.Gameplay
         /// </summary>
         public bool SteppedThisFrame { get; private set; }
 
+        /// <summary>
+        /// True on a frame when a ranged robot fires a shot at the player
+        /// </summary>
+        public bool FiredThisFrame { get; private set; }
+
+        /// <summary>
+        /// How much health Sara loses when this robot touches her
+        /// </summary>
+        public int ContactDamage => EnemyType switch
+        {
+            Type.heavy => 2,
+            _ => 1
+        };
+
+        /// <summary>
+        /// The area that hurts Sara when she's in it: the robot's body, plus a reach to each side
+        /// for the walkers, which stop just short of her and swing (the mech's reach is longest)
+        /// </summary>
+        public BoundingRectangle ReachBounds
+        {
+            get
+            {
+                var body = Bounds;
+                float reach = EnemyType switch { Type.heavy => 9f, Type.medium => 3f, _ => 0f };
+                return new BoundingRectangle(body.X - reach, body.Y, body.Width + reach * 2f, body.Height);
+            }
+        }
+
         private readonly EnemySprites _sprites;
         private readonly float _speed;
         private readonly float _stopDistance;
@@ -61,6 +94,7 @@ namespace MechaHorde.Gameplay
         private float _hitFlash;
         private float _age;
         private int _stompCount;
+        private float _fireTimer = RandomHelper.NextFloat(2.5f, 3.5f);
 
         public Enemy(Type type, Vector2 startPosition, EnemySprites sprites)
         {
@@ -110,6 +144,7 @@ namespace MechaHorde.Gameplay
             _age += dt;
             if (_hitFlash > 0) _hitFlash -= dt;
             SteppedThisFrame = false;
+            FiredThisFrame = false;
 
             // player.position is at the player's feet, so aim at the middle of their body
             Vector2 playerCenter = player.Center;
@@ -127,6 +162,14 @@ namespace MechaHorde.Gameplay
                     var hoverSpot = new Vector2(playerCenter.X + side * HoverStandoff, GroundY - HoverHeight);
                     MoveTowards(hoverSpot, dt);
                     _facingLeft = playerCenter.X < Position.X;
+
+                    // Fire at the player every few seconds, when they're close enough to see
+                    _fireTimer -= dt;
+                    if (_fireTimer <= 0 && Math.Abs(playerCenter.X - Position.X) < FireRange && !player.IsDead)
+                    {
+                        FiredThisFrame = true;
+                        _fireTimer = RandomHelper.NextFloat(3.0f, 4.5f);
+                    }
                     break;
 
                 default:

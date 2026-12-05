@@ -56,17 +56,17 @@ public class SuitUpLayer : Layer
     private static readonly Color LedColor = new(120, 240, 255), SpotColor = new(255, 236, 210);
 
     // Short for the legs and shoulder, a little longer for the gun and chest, and a slow build
-    // for the helmet, which lands on the music's accent at 6.92 s
+    // for the helmet, which takes 1.5 s and lands on the music's hit at 5.50 s, where the music ends
     private static readonly Piece[] Pieces =
     {
         new(PieceKind.Legs, 1.00, 1.15, 1.35, 1.65, new Vector2(27, 40), 2.1f, new Vector2(8, 0), 27, "thud2"),
         new(PieceKind.Shoulder, 1.75, 1.85, 1.97, 2.27, new Vector2(24, 19), 3.0f, new Vector2(-9, -5), 0, "clink1"),
         new(PieceKind.GunForearm, 2.37, 2.50, 2.70, 3.07, new Vector2(34, 20), 3.0f, new Vector2(12, 0), 0, "bing1"),
         new(PieceKind.Chest, 3.17, 3.30, 3.50, 3.88, new Vector2(25, 26), 2.2f, new Vector2(10, 0), 25, "bong1"),
-        new(PieceKind.Helmet, 4.00, 4.30, 5.40, 6.92, new Vector2(27, 14), 3.0f, new Vector2(0, -30), 0, null),
+        new(PieceKind.Helmet, 4.00, 4.10, 4.30, 5.50, new Vector2(27, 14), 3.0f, new Vector2(0, -30), 0, null),
     };
     /// <summary>The timeline, in seconds: the scene changes, then after the helmet it pulls back to the whole suit</summary>
-    private const double FadeIn = 0.6, FigureIn = 0.2, FigureFullyIn = 0.8, PullBack = 7.0, FadeOut = 8.2, Done = 8.9;
+    private const double FadeIn = 0.6, FigureIn = 0.2, FigureFullyIn = 0.8, PullBack = 5.6, FadeOut = 6.8, Done = 7.5;
     private static readonly Vector2 WholeFigure = new(28, 29);
 
     private readonly string _suitSheet;

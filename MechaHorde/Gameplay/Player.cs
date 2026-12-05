@@ -151,6 +151,89 @@ public class Player
 
     public PlayerState State { get; private set; } = PlayerState.Idle;
 
+    #region Health
+
+    /// <summary>How much health Sara starts with (and can heal back up to)</summary>
+    public const int MaxHealth = 10;
+
+    /// <summary>After a hit, Sara can't be hurt again for this long (she blinks)</summary>
+    private const float InvulnerableTime = 1.4f;
+    /// <summary>After a hit, Sara is thrown back and can't steer for this long</summary>
+    private const float KnockbackTime = 0.25f;
+    /// <summary>How hard a hit throws Sara back and up (level pixels per second)</summary>
+    private const float KnockbackSpeedX = 150f;
+    private const float KnockbackSpeedY = -130f;
+    /// <summary>How long Sara flashes red when hit</summary>
+    private const float HurtFlashTime = 0.12f;
+
+    private float _invulnerable;
+    private float _knockback;
+    private float _hurtFlash;
+
+    /// <summary>Sara's health, from <see cref="MaxHealth"/> down to 0</summary>
+    public int Health { get; private set; } = MaxHealth;
+
+    /// <summary>True once Sara's health has run out</summary>
+    public bool IsDead => Health <= 0;
+
+    /// <summary>True while Sara can't be hurt: just after a hit, or once she's down</summary>
+    public bool IsInvulnerable => _invulnerable > 0 || IsDead;
+
+    /// <summary>Raised when Sara is hurt, with the damage done</summary>
+    public event Action<int> Damaged;
+
+    /// <summary>Raised when Sara's health runs out</summary>
+    public event Action Died;
+
+    /// <summary>
+    /// Hurts Sara, unless she has just been hurt: she loses health, flashes red, is thrown away
+    /// from what hit her, and blinks while she can't be hurt again
+    /// </summary>
+    /// <param name="amount">How much health she loses</param>
+    /// <param name="fromX">The X (level pixels) of what hit her, so she is thrown away from it</param>
+    /// <returns>True if she was hurt</returns>
+    public bool TakeDamage(int amount, float fromX)
+    {
+        if (IsInvulnerable || amount <= 0)
+            return false;
+
+        Health = Math.Max(0, Health - amount);
+        _invulnerable = InvulnerableTime;
+        _knockback = KnockbackTime;
+        _hurtFlash = HurtFlashTime;
+
+        // Thrown away from the hit (and away from where she faces, if it came from straight above)
+        float away = position.X != fromX ? Math.Sign(position.X - fromX) : -Facing;
+        _velocity = new Vector2(away * KnockbackSpeedX, KnockbackSpeedY);
+        _grounded = false;
+        _jumpHeld = false;
+        _airTime = 0;
+
+        Damaged?.Invoke(amount);
+        if (IsDead)
+            Died?.Invoke();
+        return true;
+    }
+
+    /// <summary>
+    /// Gives Sara back some health (no more than <see cref="MaxHealth"/>)
+    /// </summary>
+    public void Heal(int amount)
+    {
+        if (!IsDead)
+            Health = Math.Min(MaxHealth, Health + amount);
+    }
+
+    #endregion
+
+    /// <summary>
+    /// When set, Sara is moved by the game instead of the player: she runs (or walks) at this
+    /// share of her top speed (negative to the left, 0 to stand), doesn't jump or aim, and can
+    /// leave the level (e.g. walking off the screen when a mission is complete). Null gives
+    /// control back to the player.
+    /// </summary>
+    public float? ScriptedRun { get; set; }
+
     /// <summary>
     /// Raised when one of Sara's feet comes down while she runs (for footstep sounds)
     /// </summary>
@@ -261,6 +344,23 @@ public class Player
         bool jumpPressed = Pressed(Keys.W) || Pressed(Keys.Up) || Pressed(Keys.Space);
 
         float input = (right ? 1f : 0f) - (left ? 1f : 0f);
+        float speedScale = 1f;
+
+        // Health timers
+        _invulnerable = Math.Max(0f, _invulnerable - dt);
+        _knockback = Math.Max(0f, _knockback - dt);
+        _hurtFlash = Math.Max(0f, _hurtFlash - dt);
+
+        // Once she's down, or while the game moves her, the player's controls do nothing
+        if (IsDead || ScriptedRun.HasValue)
+        {
+            crouch = jumpDown = jumpPressed = false;
+            input = IsDead ? 0f : Math.Sign(ScriptedRun.Value);
+            speedScale = IsDead ? 1f : Math.Abs(ScriptedRun.Value);
+            _sinceShot = CombatPoseTime;    // No aiming poses: she just walks
+            // She looks where she's going
+            aimTarget = position + new Vector2(input != 0 ? input * 50f : Facing * 50f, -ShoulderHeight);
+        }
 
         // ---- Aim ----
         _aimTarget = aimTarget;
@@ -271,7 +371,7 @@ public class Player
 
         // ---- Horizontal movement ----
         bool crouching = _grounded && crouch;
-        float targetSpeed = crouching ? 0f : input * MaxRunSpeed;
+        float targetSpeed = crouching ? 0f : input * MaxRunSpeed * speedScale;
         float rate;
         if (_grounded)
         {
@@ -282,7 +382,9 @@ public class Player
         {
             rate = input != 0 ? AirAcceleration : AirDeceleration;
         }
-        _velocity.X = Approach(_velocity.X, targetSpeed, rate * dt);
+        // While thrown back by a hit she can't steer
+        if (_knockback <= 0)
+            _velocity.X = Approach(_velocity.X, targetSpeed, rate * dt);
 
         // ---- Jumping ----
         if (jumpPressed) _jumpBuffer = JumpBufferTime;
@@ -387,7 +489,16 @@ public class Player
         // Flipped sprites mirror around the cell, so mirror the origin too
         Vector2 origin = _facingLeft ? new Vector2(Cell - Origin.X, Origin.Y) : Origin;
 
-        spriteBatch.Draw(sheet, drawPosition, source, Color, 0f, origin, SpriteScale, effects, 0f);
+        // Red for a moment when hit, then blinking while she can't be hurt again; dark once she's down
+        Color color = Color;
+        if (IsDead)
+            color = new Color(120, 40, 40);
+        else if (_hurtFlash > 0)
+            color = new Color(255, 70, 70);
+        else if (_invulnerable > 0 && (int)(_invulnerable * 16f) % 2 == 0)
+            color = Color * 0.35f;
+
+        spriteBatch.Draw(sheet, drawPosition, source, color, 0f, origin, SpriteScale, effects, 0f);
     }
 
     /// <summary>
@@ -397,6 +508,10 @@ public class Player
     {
         bool flash = _flashTimer > 0;
         int aimRow = _aimIndex * 2 + (flash ? 1 : 0);
+
+        // Down: slumped in her crouch, facing level
+        if (IsDead && _grounded)
+            return Shooting(ColCrouch, 4 * 2);
 
         switch (State)
         {

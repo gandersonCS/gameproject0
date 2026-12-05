@@ -61,9 +61,14 @@ public sealed class LabState : AppState
     }
 
     /// <summary>
-    /// Deploys to a mission once the suit-up has played. For now every mission is the city: the
-    /// game as it already plays.
+    /// Deploys to a mission once the suit-up has played (for now every mission is the city: the
+    /// game as it already plays). When the mission is over, the players come back to the lab.
     /// </summary>
     private void Deploy(Mission mission, IReadOnlyList<InputSource> players)
-        => Flow.Change(new LoadingState(new InGameState(players)));
+    {
+        var mode = _mode;
+        var campaignPlayer = _campaignPlayer;
+        AppState BackToLab() => mode == LabMode.Campaign ? Campaign(campaignPlayer, mission) : Multiplayer();
+        Flow.Change(new LoadingState(new InGameState(players, mission, BackToLab)));
+    }
 }

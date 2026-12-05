@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Content;
 using Microsoft.Xna.Framework.Graphics;
@@ -94,6 +95,25 @@ public class Battlefield
     private static readonly Color SkyColor = new(18, 8, 22);
     private static readonly Color ShadowColor = Color.Black * 0.45f;
 
+    /// <summary>
+    /// How much health Sara gets back for clearing a wave
+    /// </summary>
+    private const int HealPerWave = 4;
+
+    /// <summary>
+    /// At or below this much health Sara is in danger: the low-health alarm sounds and the
+    /// edges of the screen pulse red
+    /// </summary>
+    public const int LowHealth = 3;
+
+    /// <summary>How often the low-health alarm pulses (seconds)</summary>
+    private const float LowHealthPulseTime = 1.0f;
+
+    /// <summary>
+    /// How fast Sara walks off the screen when the mission is complete, as a share of her top speed
+    /// </summary>
+    private const float WalkOffSpeed = 0.5f;
+
     private readonly Game _game;
     private readonly LevelCamera _camera = new();
     private readonly Player _player = new();
@@ -101,6 +121,10 @@ public class Battlefield
     private readonly EnemySpawner _spawner = new(0f, LevelWidth);
     private RainParticleSystem _rain;
     private PickupSystem _pickups;
+    private readonly List<RepairKit> _repairKits = new();
+    private Texture2D _repairSprite;
+    private Texture2D _glow;
+    private float _lowHealthTimer;
 
     private Texture2D _pixel;
     private Texture2D _haze;
@@ -112,9 +136,93 @@ public class Battlefield
     private bool _cameraPlaced;
     private float _halfViewWidth = 160f;
 
-    public Battlefield(Game game)
+    /// <param name="game">The game</param>
+    /// <param name="wavesToSurvive">
+    /// The mission's goal: once this many waves have been cleared the mission is complete
+    /// (0 for waves forever)
+    /// </param>
+    public Battlefield(Game game, int wavesToSurvive = 0)
     {
         _game = game;
+        _spawner.LastWave = wavesToSurvive;
+
+        // Sara's health: passed on for the HUD, sounds and screen shake to react to
+        _player.Damaged += amount => PlayerHurt?.Invoke(amount);
+        _player.Died += () => PlayerDown?.Invoke();
+
+        // Clearing a wave patches Sara up a little; clearing the last completes the mission
+        _spawner.WaveCleared += _ => _player.Heal(HealPerWave);
+        _spawner.AllWavesCleared += () =>
+        {
+            IsMissionComplete = true;
+            _player.ScriptedRun = 0f;     // She stops and lowers her gun
+            MissionComplete?.Invoke();
+        };
+    }
+
+    /// <summary>
+    /// How many waves the mission's goal is to survive (0 for waves forever)
+    /// </summary>
+    public int WavesToSurvive => _spawner.LastWave;
+
+    /// <summary>
+    /// True once every wave of the mission has been cleared
+    /// </summary>
+    public bool IsMissionComplete { get; private set; }
+
+    /// <summary>
+    /// True once Sara's health has run out
+    /// </summary>
+    public bool IsPlayerDown => _player.IsDead;
+
+    /// <summary>
+    /// True once the mission is over, won or lost: the player can't fire, and the camera stops
+    /// </summary>
+    public bool IsOver => IsMissionComplete || IsPlayerDown;
+
+    /// <summary>
+    /// True once Sara has walked off the screen at the end of the mission
+    /// </summary>
+    public bool HasWalkedOff => IsMissionComplete
+        && _player.position.X > _camera.Position.X + _halfViewWidth + 12f;
+
+    /// <summary>
+    /// Raised when Sara is hurt, with the damage done
+    /// </summary>
+    public event Action<int> PlayerHurt;
+
+    /// <summary>
+    /// Raised when Sara's health runs out
+    /// </summary>
+    public event Action PlayerDown;
+
+    /// <summary>
+    /// Raised when the mission's last wave has been cleared
+    /// </summary>
+    public event Action MissionComplete;
+
+    /// <summary>
+    /// Raised when Sara picks up a repair kit
+    /// </summary>
+    public event Action RepairCollected;
+
+    /// <summary>
+    /// Raised about once a second while Sara's health is low (for the alarm and the red edges)
+    /// </summary>
+    public event Action LowHealthPulse;
+
+    /// <summary>
+    /// True while Sara's health is low and the mission isn't over
+    /// </summary>
+    public bool IsLowHealth => !IsOver && _player.Health <= LowHealth;
+
+    /// <summary>
+    /// At the end of the mission: Sara turns and walks off the right of the screen
+    /// </summary>
+    public void WalkOff()
+    {
+        if (IsMissionComplete)
+            _player.ScriptedRun = WalkOffSpeed;
     }
 
     /// <summary>
@@ -133,8 +241,7 @@ public class Battlefield
     public float GameTimer => gameTimer;
 
     /// <summary>
-<<<<<<< HEAD
-=======
+
     /// Raised when the player's gun fires
     /// </summary>
     public event Action PlayerShot;
@@ -155,7 +262,6 @@ public class Battlefield
     }
 
     /// <summary>
->>>>>>> 4bdc8b6475b0298d6b41450a1688b39ee4a4ce74
     /// The player's Scraplight (scrap and sparks), collected from destroyed robots
     /// </summary>
     public Scraplight Scraplight { get; } = new();
@@ -196,6 +302,11 @@ public class Battlefield
         _spawner.EnemyDamaged += _pickups.OnEnemyDamaged;
         _spawner.EnemyDestroyed += _pickups.OnEnemyDestroyed;
 
+        // Repair kits: once in a while a destroyed robot drops one (the heavy mech most often)
+        _repairSprite = content.Load<Texture2D>("Textures/Pickups/repair_kit");
+        _glow = content.Load<Texture2D>("Textures/Title/glow");
+        _spawner.EnemyDestroyed += DropRepairKit;
+
         // The rain falls across the whole screen, in UI units (a screen 1080 tall), so it looks
         // the same at any resolution. It starts left of the screen to allow for the wind, and
         // is wide enough for any screen shape. (It is updated and drawn with the level, so it
@@ -230,12 +341,17 @@ public class Battlefield
         MouseState mouse = Mouse.GetState();
         Vector2 worldMousePosition = view.ScreenToLevel(new Vector2(mouse.X, mouse.Y));
 
-        // 1. Move the player, aiming at the mouse, and keep them inside the level
-        _player.Update(gameTime, worldMousePosition);
-        _player.ClampX(16f, LevelWidth);
+        if (!IsOver)
+            gameTimer += dt;
 
-        // 2. Fire from Sara's gun, towards the mouse
-        if (_playerGun.Update(gameTime, _player.MuzzlePosition, _player.AimDirection))
+        // 1. Move the player, aiming at the mouse, and keep them inside the level (unless
+        // she's walking off at the end of the mission)
+        _player.Update(gameTime, worldMousePosition);
+        if (!_player.ScriptedRun.HasValue)
+            _player.ClampX(16f, LevelWidth);
+
+        // 2. Fire from Sara's gun, towards the mouse (not once the mission is over)
+        if (_playerGun.Update(gameTime, _player.MuzzlePosition, _player.AimDirection, canFire: !IsOver))
         {
             _player.NotifyShot();
             PlayerShot?.Invoke();
@@ -252,6 +368,9 @@ public class Battlefield
         float cameraX = _cameraPlaced
             ? MathHelper.Lerp(_camera.Position.X, targetX, 1f - MathF.Exp(-CameraFollowSharpness * dt))
             : targetX;
+        // Once the mission is complete the camera holds still, so Sara can walk out of the shot
+        if (IsMissionComplete)
+            cameraX = _camera.Position.X;
         _cameraPlaced = true;
 
         _camera.Position = new Vector2(MathHelper.Clamp(cameraX, minCameraX, maxCameraX), Enemy.GroundY);
@@ -264,10 +383,88 @@ public class Battlefield
         // The Scraplight the robots dropped: it falls, and the player collects it by touching it
         _pickups.Update(gameTime, _player);
 
-        // When the player has health, damage it here, e.g.:
-        // foreach (var enemy in _spawner.EnemiesTouching(_player.Bounds)) { ... }
+        // Repair kits: touching one (when hurt) repairs Sara's armor
+        for (int i = _repairKits.Count - 1; i >= 0; i--)
+        {
+            var kit = _repairKits[i];
+            if (kit.Update(dt, _player))
+            {
+                _player.Heal(RepairKit.HealAmount);
+                RepairCollected?.Invoke();
+            }
+            if (kit.IsCollected || kit.IsExpired)
+                _repairKits.RemoveAt(i);
+        }
+
+        // The low-health alarm
+        if (IsLowHealth)
+        {
+            _lowHealthTimer -= dt;
+            if (_lowHealthTimer <= 0)
+            {
+                LowHealthPulse?.Invoke();
+                _lowHealthTimer = LowHealthPulseTime;
+            }
+        }
+        else
+            _lowHealthTimer = 0;
+
+        // 4. The robots hurt Sara when they touch her (the walkers when she's within their reach),
+        // and so do the ranged robots' shots. After a hit she can't be hurt again for a moment.
+        if (!IsOver)
+            CheckPlayerHits();
 
         _rain.Update(gameTime);
+    }
+
+    /// <summary>
+    /// Sometimes drops a repair kit where a robot was destroyed: rarely from the small ones,
+    /// more often from the heavy mech
+    /// </summary>
+    private void DropRepairKit(Enemy enemy)
+    {
+        if (IsOver)
+            return;
+        float chance = enemy.EnemyType switch
+        {
+            Enemy.Type.heavy => 0.2f,
+            Enemy.Type.drone => 0.03f,
+            _ => 0.05f
+        };
+        if (RandomHelper.NextFloat() < chance)
+            _repairKits.Add(new RepairKit(new Vector2(enemy.Position.X, MathF.Min(enemy.Position.Y, Enemy.GroundY) - 8f)));
+    }
+
+    /// <summary>
+    /// Hurts Sara if a robot or a shot is touching her: at most once a frame, and not while
+    /// she's blinking from the last hit
+    /// </summary>
+    private void CheckPlayerHits()
+    {
+        if (_player.IsInvulnerable)
+            return;
+
+        var bounds = _player.Bounds;
+        foreach (var enemy in _spawner.EnemiesTouching(bounds))
+        {
+            if (_player.TakeDamage(enemy.ContactDamage, enemy.Position.X))
+            {
+                // The drones fly straight into her and blow up
+                if (enemy.EnemyType == Enemy.Type.drone)
+                    enemy.Hit(enemy.Health);
+                return;
+            }
+        }
+
+        foreach (var shot in _spawner.ShotsTouching(bounds))
+        {
+            // Thrown back the way the shot was going
+            if (_player.TakeDamage(EnemyShot.Damage, shot.Position.X - shot.Velocity.X))
+            {
+                shot.IsActive = false;
+                return;
+            }
+        }
     }
 
     /// <summary>
@@ -324,6 +521,8 @@ public class Battlefield
         spriteBatch.Begin(SpriteSortMode.Deferred, BlendState.Additive, SamplerState.LinearClamp,
             null, null, null, levelTransform);
         _pickups.DrawGlow(spriteBatch);
+        foreach (var kit in _repairKits)
+            kit.DrawGlow(spriteBatch, _glow);
         spriteBatch.End();
         _pickups.DrawModels(view.Scale, new Vector2(view.OffsetX, view.OffsetY));
 
@@ -337,8 +536,12 @@ public class Battlefield
             effect: null,
             transformMatrix: levelTransform
         );
+        foreach (var kit in _repairKits)
+            kit.Draw(spriteBatch, _repairSprite);
         _player.Draw(gameTime, spriteBatch, view.Scale);
         _playerGun.Draw(spriteBatch);
+        foreach (var shot in _spawner.Shots)
+            shot.Draw(spriteBatch, _pixel);
         spriteBatch.End();
 
         // The rain, over the level, sized to the screen

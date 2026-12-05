@@ -46,6 +46,12 @@ public sealed class GameAudio
     private readonly SoundCue _pickupScrap;     // Collecting Scraplight
     private readonly SoundCue _pickupSpark;
 
+    // Sara's armor: hurt, the low-health alarm, going down, and repair kits
+    private readonly SoundCue _saraHurt;
+    private readonly SoundCue _lowHealth;
+    private readonly SoundCue _saraDown;
+    private readonly SoundCue _repairPickup;
+
     // Loaded and ready for things the game doesn't have yet (see the methods at the end)
     private readonly SoundCue _rifleHeavy;
     private readonly SoundCue _enemyLaser;
@@ -110,7 +116,7 @@ public sealed class GameAudio
         _mechStep = new SoundCue(audio.Effects, Sfx("Player/step_1"), Sfx("Player/step_2"), Sfx("Player/step_3"), Sfx("Player/step_4"))
             { Volume = 0.45f, PitchVariation = 0.05f, MaxInstances = 2, Cooldown = TimeSpan.FromMilliseconds(150) };
         _waveStart = new SoundCue(audio.Effects, Sfx("Waves/wave_gong")) { Volume = 0.6f, MaxInstances = 1 };
-        _warCry = new SoundCue(audio.Effects, Sfx("Waves/warcry")) { Volume = 0.6f, MaxInstances = 1 };
+        _warCry = new SoundCue(audio.Effects, Sfx("Waves/warcry")) { Volume = 0.7f, PitchVariation = 0.06f, MaxInstances = 1, Cooldown = TimeSpan.FromSeconds(2) };
 
         _rifleHeavy = new SoundCue(audio.Effects, Sfx("Weapons/rifle_shot_2")) { Volume = 0.7f, PitchVariation = 0.04f, MaxInstances = 3 };
         _enemyLaser = new SoundCue(audio.Effects, Sfx("Weapons/laser_rifle")) { Volume = 0.35f, PitchVariation = 0.1f, MaxInstances = 3 };
@@ -132,6 +138,12 @@ public sealed class GameAudio
         _pickupScrap = new SoundCue(audio.Effects, Sfx("Player/pickup"))
             { Volume = 0.4f, PitchVariation = 0.08f, MaxInstances = 3, Cooldown = TimeSpan.FromMilliseconds(45) };
         _pickupSpark = new SoundCue(audio.Effects, Sfx("Player/shield")) { Volume = 0.55f, MaxInstances = 1 };
+
+        // From "50 CC0 Sci-Fi SFX" (see ASSETS.md)
+        _saraHurt = new SoundCue(audio.Effects, Sfx("Player/sara_hurt")) { Volume = 0.8f, PitchVariation = 0.06f, MaxInstances = 1, Cooldown = TimeSpan.FromMilliseconds(150) };
+        _lowHealth = new SoundCue(audio.Effects, Sfx("Player/low_health")) { Volume = 0.45f, MaxInstances = 1 };
+        _saraDown = new SoundCue(audio.Effects, Sfx("Player/sara_down")) { Volume = 0.9f, MaxInstances = 1 };
+        _repairPickup = new SoundCue(audio.Effects, Sfx("Player/repair_pickup")) { Volume = 0.7f, MaxInstances = 1 };
     }
 
     /// <summary>
@@ -155,20 +167,38 @@ public sealed class GameAudio
         player.Footstep += () => PlayAt(_playerStep, player.position.X, pitch: 0.1f);
         player.Landed += () => PlayAt(_playerLand, player.position.X);
 
+        // The robots roar as every wave starts (deeper for the later, bigger waves), and every
+        // so often while they fight
         spawner.WaveStarted += wave =>
         {
             _waveStart.Play(pitch: -0.2f);
-            // A war cry to rally for every fifth wave
-            if (wave % 5 == 0)
-                _warCry.Play(pitch: -0.1f);
+            _warCry.Play(pitch: Math.Max(-0.35f, -0.05f * wave));
         };
+        spawner.EnemyRoared += enemy => PlayAt(_warCry, enemy.Position.X, 0.8f, pitch: enemy.EnemyType == Enemy.Type.heavy ? -0.3f : -0.1f);
 
-        // The heavy mech announces itself with a distant thump as it drops in off the screen
+        // The heavy mech announces itself with a distant thump as it drops in off the screen,
+        // and a roar
         spawner.EnemySpawned += enemy =>
         {
             if (enemy.EnemyType == Enemy.Type.heavy)
+            {
                 PlayAt(_groundPound, enemy.Position.X, pitch: -0.2f);
+                PlayAt(_warCry, enemy.Position.X, 0.9f, pitch: -0.35f);
+            }
         };
+
+        // The ranged robots' lasers, and Sara getting hurt
+        spawner.EnemyFired += enemy => PlayAt(_enemyLaser, enemy.Position.X, pitch: -0.15f);
+        battlefield.PlayerHurt += _ =>
+        {
+            PlayAt(_playerHurt, player.position.X, 0.5f);
+            PlayAt(_saraHurt, player.position.X);
+        };
+
+        // Her armor: the alarm while she's low, powering down when she's out, and repairs
+        battlefield.LowHealthPulse += () => _lowHealth.Play();
+        battlefield.PlayerDown += () => _saraDown.Play();
+        battlefield.RepairCollected += () => _repairPickup.Play();
 
         // Bullets that don't finish a robot off ring off it (destroyed ones explode instead)
         spawner.EnemyDamaged += enemy =>
@@ -284,6 +314,16 @@ public sealed class GameAudio
     /// Fades the music out (e.g. so the suit-up clang lands in silence)
     /// </summary>
     public void FadeOutMusic(double seconds) => Audio.MusicPlayer.Stop(TimeSpan.FromSeconds(seconds));
+
+    /// <summary>
+    /// Silences the game at once: the music and every sound effect still playing (e.g. for
+    /// the mission failed screen)
+    /// </summary>
+    public void Silence()
+    {
+        Audio.MusicPlayer.Stop(TimeSpan.Zero);
+        Audio.Effects.StopAll();
+    }
 
     /// <summary>
     /// The audio manager

@@ -157,6 +157,12 @@ public class MissionSelectLayer : Layer
             y += font.LineSpacing * 0.62f + 6;
         }
 
+        // The goal that completes the mission
+        y += 18;
+        DrawText("GOAL", new Vector2(x, y), 0.55f, Gold * content);
+        y += font.LineSpacing * 0.55f + 4;
+        DrawText(mission.IsUnlocked ? mission.Goal.ToUpperInvariant() : "CLASSIFIED", new Vector2(x, y), 0.7f, Cyan * content);
+
         var location = new Rectangle(panel.X + textWidth + 96, panel.Y + 168, panel.Right - (panel.X + textWidth + 96) - 48, 230);
         SpriteBatch.Draw(blank, location, Color.Black * (0.5f * content));
         DrawOutline(location, Cyan * (0.5f * content), 2);

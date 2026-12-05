@@ -9,6 +9,8 @@ using CIS580.UI;
 using MechaHorde.Audio;
 using MechaHorde.Gameplay;
 using MechaHorde.Input;
+using MechaHorde.Progress;
+using MechaHorde.Simulation;
 using MechaHorde.Settings;
 using MechaHorde.States;
 using MechaHorde.UI;
@@ -75,6 +77,11 @@ public class MechaHordeGame : Game
         Services.AddService(_settings.Input);        // The local players' input preferences (e.g. invert Y)
         Services.AddService(_settings.Controls);
         Services.AddService(new PausePolicy());      // Change its settings to change who can pause, etc.
+
+        // The achievements (the game service from class), saved alongside the settings
+        var achievements = new AchievementService(new SettingsStore(SettingsStore.DefaultDirectory("MechaHorde")));
+        Services.AddService(achievements);
+        Services.AddService<IAchievementService>(achievements);
 
         // Fullscreen or a window, as the player last had it (F11 switches)
         _display = new Display(this, _graphics, _settings.Game);

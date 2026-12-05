@@ -76,6 +76,16 @@ Content assets live in `MechaHorde.Content/Assets/`.
   (see Models below), released under CC0 (public domain)
 - `Textures/gradient.png` - procedurally generated for the CIS580 game architecture, released under
   the public domain
+- `Textures/HUD/hud_core.png`, `hud_core_off.png`, `hud_cell.png`, `hud_cell_off.png` (Sara's
+  armor gauge) - "Core A All.png", 49.png, 33.png and 34.png from "Core Machines" (RC Art), created by
+  Reactorcore of OpenGameArt [https://opengameart.org/content/core-reactor-machines](https://opengameart.org/content/core-reactor-machines),
+  released under CC0 (public domain)
+- `Textures/Pickups/repair_kit.png` - the wrench icon (8.png), cut from its background and shrunk,
+  from the "Free Pixel Art Sci-Fi Icons Pack" by CraftPix.net
+  [https://craftpix.net/freebies/free-pixel-art-sci-fi-icons-pack/](https://craftpix.net/freebies/free-pixel-art-sci-fi-icons-pack/),
+  free for personal and commercial game projects under the CraftPix license
+  [https://craftpix.net/file-licenses/](https://craftpix.net/file-licenses/)
+- `Textures/HUD/low_health_edges.png` - generated for MechaHorde (Tools/MenuArt), released under CC0
 
 ## Models
 
@@ -196,6 +206,11 @@ heavy clangs were trimmed and faded from the cast iron recordings):
   by HaelDB to OpenGameArt [https://opengameart.org/content/osare-10-sound-pack](https://opengameart.org/content/osare-10-sound-pack),
   released under CC-BY 3.0 (the page no longer shows its author or license; archived copies list
   CC-BY 3.0)
+
+- `Audio/Sfx/Player/sara_hurt.wav` (retro_laser_01), `sara_down.wav` (weird_04),
+  `repair_pickup.wav` (terminal_07), `low_health.wav` (beep_02) - "50 CC0 Sci-Fi SFX", created by
+  rubberduck of OpenGameArt [https://opengameart.org/content/50-cc0-sci-fi-sfx](https://opengameart.org/content/50-cc0-sci-fi-sfx),
+  released under CC0 (public domain), converted from .ogg to .wav
 
 ## Downloaded, not yet in the game
 

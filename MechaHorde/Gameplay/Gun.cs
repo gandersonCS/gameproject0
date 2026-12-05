@@ -27,8 +27,9 @@ namespace MechaHorde.Gameplay
 /// <param name="gameTime">The game time</param>
 /// <param name="muzzlePosition">Where bullets come out of the gun</param>
 /// <param name="direction">The unit direction to fire in</param>
+/// <param name="canFire">False to stop the gun firing (its bullets still fly on)</param>
 /// <returns>True if the gun fired this frame</returns>
-public bool Update(GameTime gameTime, Vector2 muzzlePosition, Vector2 direction)
+public bool Update(GameTime gameTime, Vector2 muzzlePosition, Vector2 direction, bool canFire = true)
 {
     bool fired = false;
     float dt = (float)gameTime.ElapsedGameTime.TotalSeconds;
@@ -37,7 +38,7 @@ public bool Update(GameTime gameTime, Vector2 muzzlePosition, Vector2 direction)
     MouseState currentMouseState = Mouse.GetState();
 
     // Check for left click and fire rate cooldown
-    if (currentMouseState.LeftButton == ButtonState.Pressed && priorMouseState.LeftButton == ButtonState.Released && cooldownTimer <= 0)
+    if (canFire && currentMouseState.LeftButton == ButtonState.Pressed && priorMouseState.LeftButton == ButtonState.Released && cooldownTimer <= 0)
     {
         Shoot(muzzlePosition, direction);
         cooldownTimer = fireRate;

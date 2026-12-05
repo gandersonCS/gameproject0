@@ -36,12 +36,14 @@ public class EnemySpawner
 
     private readonly EnemySprites _sprites = new();
     private readonly List<Enemy> _enemies = new();
+    private readonly List<EnemyShot> _shots = new();
     private readonly float _levelLeft;
     private readonly float _levelRight;
 
     private int _leftToSpawn;
     private float _spawnTimer;
     private float _breakTimer = FirstWaveDelay;
+    private float _roarTimer = NextRoarTime();
 
     /// <param name="levelLeft">The left edge of the level</param>
     /// <param name="levelRight">The right edge of the level</param>
@@ -57,9 +59,25 @@ public class EnemySpawner
     public int Wave { get; private set; }
 
     /// <summary>
+    /// The last wave: once it is cleared no more come and <see cref="AllWavesCleared"/> is raised.
+    /// 0 sends waves forever.
+    /// </summary>
+    public int LastWave { get; set; }
+
+    /// <summary>
+    /// True once the <see cref="LastWave"/> has been cleared
+    /// </summary>
+    public bool IsComplete { get; private set; }
+
+    /// <summary>
     /// The enemies on the field
     /// </summary>
     public IReadOnlyList<Enemy> Enemies => _enemies;
+
+    /// <summary>
+    /// The ranged robots' shots in flight
+    /// </summary>
+    public IReadOnlyList<EnemyShot> Shots => _shots;
 
     /// <summary>
     /// The enemies left in this wave: those on the field and those still to come
@@ -92,8 +110,7 @@ public class EnemySpawner
     /// </summary>
     public event Action<Enemy> EnemyDamaged;
 
-<<<<<<< HEAD
-=======
+
     /// <summary>
     /// Raised when an enemy is sent in (just off the screen)
     /// </summary>
@@ -109,7 +126,26 @@ public class EnemySpawner
     /// </summary>
     public event Action<int> WaveStarted;
 
->>>>>>> 4bdc8b6475b0298d6b41450a1688b39ee4a4ce74
+    /// <summary>
+    /// Raised when every enemy in a wave has been destroyed, with its number
+    /// </summary>
+    public event Action<int> WaveCleared;
+
+    /// <summary>
+    /// Raised once, when the <see cref="LastWave"/> has been cleared
+    /// </summary>
+    public event Action AllWavesCleared;
+
+    /// <summary>
+    /// Raised when a ranged robot fires at the player
+    /// </summary>
+    public event Action<Enemy> EnemyFired;
+
+    /// <summary>
+    /// Raised every so often during a wave when one of the robots roars
+    /// </summary>
+    public event Action<Enemy> EnemyRoared;
+
     private float SpawnInterval => Math.Max(0.35f, 1.5f - 0.1f * (Wave - 1));
     private int MaxAlive => Math.Min(20, 5 + Wave);
 
@@ -127,8 +163,12 @@ public class EnemySpawner
     {
         float dt = (float)gameTime.ElapsedGameTime.TotalSeconds;
 
-        // Between waves: count down to the next one
-        if (_breakTimer > 0)
+        // Between waves: count down to the next one (unless that was the last)
+        if (IsComplete)
+        {
+            // Every wave has been beaten: no more come
+        }
+        else if (_breakTimer > 0)
         {
             _breakTimer -= dt;
             if (_breakTimer <= 0)
@@ -151,6 +191,27 @@ public class EnemySpawner
             enemy.Update(gameTime, player);
             if (enemy.SteppedThisFrame)
                 EnemyStepped?.Invoke(enemy);
+            if (enemy.FiredThisFrame)
+            {
+                _shots.Add(new EnemyShot(enemy.Position, player.Center));
+                EnemyFired?.Invoke(enemy);
+            }
+        }
+
+        // The robots' shots fly on
+        foreach (var shot in _shots)
+            shot.Update(dt);
+        _shots.RemoveAll(shot => !shot.IsActive);
+
+        // Every so often during a wave, one of the robots roars
+        if (_enemies.Count > 0)
+        {
+            _roarTimer -= dt;
+            if (_roarTimer <= 0)
+            {
+                EnemyRoared?.Invoke(_enemies[RandomHelper.Next(_enemies.Count)]);
+                _roarTimer = NextRoarTime();
+            }
         }
 
         CheckBullets(bullets, dt);
@@ -168,9 +229,34 @@ public class EnemySpawner
         }
 
         // The wave is over once everything has been sent and destroyed
-        if (Wave > 0 && _breakTimer <= 0 && EnemiesRemaining == 0)
-            _breakTimer = TimeBetweenWaves;
+        if (Wave > 0 && _breakTimer <= 0 && EnemiesRemaining == 0 && !IsComplete)
+        {
+            WaveCleared?.Invoke(Wave);
+            if (LastWave > 0 && Wave >= LastWave)
+            {
+                IsComplete = true;
+                _shots.Clear();
+                AllWavesCleared?.Invoke();
+            }
+            else
+                _breakTimer = TimeBetweenWaves;
+        }
     }
+
+    /// <summary>
+    /// The shots touching <paramref name="bounds"/> (e.g. the player's, for damage)
+    /// </summary>
+    public IEnumerable<EnemyShot> ShotsTouching(BoundingRectangle bounds)
+    {
+        foreach (var shot in _shots)
+            if (shot.IsActive && shot.Bounds.CollidesWith(bounds))
+                yield return shot;
+    }
+
+    /// <summary>
+    /// Seconds until a robot roars again: every 8 to 14 seconds of fighting
+    /// </summary>
+    private static float NextRoarTime() => RandomHelper.NextFloat(8f, 14f);
 
     public void Draw(GameTime gameTime, SpriteBatch spriteBatch)
     {
@@ -179,12 +265,12 @@ public class EnemySpawner
     }
 
     /// <summary>
-    /// The enemies touching <paramref name="bounds"/> (e.g. the player's, for damage)
+    /// The enemies within reach of <paramref name="bounds"/> (e.g. the player's, for damage)
     /// </summary>
     public IEnumerable<Enemy> EnemiesTouching(BoundingRectangle bounds)
     {
         foreach (var enemy in _enemies)
-            if (enemy.IsAlive && enemy.Bounds.CollidesWith(bounds))
+            if (enemy.IsAlive && enemy.ReachBounds.CollidesWith(bounds))
                 yield return enemy;
     }
 
@@ -193,6 +279,7 @@ public class EnemySpawner
         Wave = wave;
         _leftToSpawn = 4 + 3 * (wave - 1);
         _spawnTimer = 0;
+        _roarTimer = NextRoarTime();
         WaveStarted?.Invoke(wave);
     }
 
